@@ -7,6 +7,15 @@ import { F, makeStyles, useTheme } from "@/src/theme";
 import { Card, IconName, TopBar, useBottomSpace } from "@/src/ui";
 
 const ITEMS: { icon: IconName; label: string; desc: string; to: string; id: string }[] = [
+  { icon: "users", label: "Multi-Agent Workspace", desc: "One command, many specialists", to: "/command", id: "command" },
+  { icon: "compass", label: "Discover Agents", desc: "515 specialist agents", to: "/discover", id: "discover" },
+  { icon: "file-text", label: "Documents", desc: "Generate PDF, DOCX, XLSX, PPTX", to: "/documents", id: "documents" },
+  { icon: "globe", label: "Browser Automation", desc: "Sessions, screenshots, logs", to: "/browser", id: "browser" },
+  { icon: "check-square", label: "Tasks", desc: "Your task board", to: "/tasks", id: "tasks" },
+  { icon: "cpu", label: "AI Models", desc: "Providers, fallback, usage", to: "/models", id: "models" },
+  { icon: "archive", label: "History", desc: "Runs, documents, approvals", to: "/history", id: "history" },
+  { icon: "bar-chart-2", label: "Admin Dashboard", desc: "Analytics & agent approvals", to: "/admin", id: "admin" },
+  { icon: "lock", label: "Privacy & Data", desc: "Export, delete, terms", to: "/privacy", id: "privacy" },
   { icon: "message-circle", label: "AI Assistant", desc: "Chat, plan, attach files", to: "/assistant", id: "assistant" },
   { icon: "activity", label: "Active Agents", desc: "Live execution monitor", to: "/active", id: "active" },
   { icon: "cpu", label: "My Agents", desc: "Your installed & custom agents", to: "/agents?view=mine", id: "my-agents" },

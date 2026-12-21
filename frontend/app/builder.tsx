@@ -7,7 +7,7 @@ import { post, put, useM, useQ } from "@/src/api";
 import { makeStyles, useTheme } from "@/src/theme";
 import { useToast } from "@/src/toast";
 import { Btn, Card, Field, Header, Loading, Options, useBottomSpace, useText } from "@/src/ui";
-import { INTEGRATIONS, splitList, tog } from "@/src/util";
+import { INTEGRATIONS, LEVELS, splitList, tog } from "@/src/util";
 
 const ICONS = ["cpu", "mail", "calendar", "book-open", "search", "edit-3", "trending-up", "briefcase", "code", "life-buoy", "pie-chart", "zap"];
 const OPTIONAL_APPROVAL = [{ key: "gmail.create_draft", label: "Draft emails" }, { key: "tasks.create", label: "Create tasks" }, { key: "memory.save", label: "Save memory" }];
@@ -25,8 +25,21 @@ export default function Builder() {
   const files = useQ<any[]>("/files");
   const [f, setF] = useState<any>({
     name: "", description: "", role: "", instructions: "", goals: "", skills: "", tools: [], knowledge_file_ids: [],
-    memory_enabled: true, permissions: [], max_steps: 8, approval_required: [], icon: "cpu", category: "Custom",
+    memory_enabled: true, permissions: [], max_steps: 8, approval_required: [], icon: "cpu", category: "Custom", permission_level: "approve", active: true,
   });
+  const [desc, setDesc] = useState("");
+  const [gen, setGen] = useState(false);
+  const generate = async () => {
+    if (desc.trim().length < 5) return toast.show("Describe the agent in a sentence or two", "error");
+    setGen(true);
+    try {
+      const d: any = await post("/agents/generate", { description: desc });
+      setF((p: any) => ({ ...p, name: d.name ?? p.name, description: d.description ?? "", role: d.role ?? "", instructions: d.instructions ?? "",
+        goals: (d.goals ?? []).join(", "), skills: (d.skills ?? []).join(", "), tools: (d.tools ?? []).filter((x: string) => INTEGRATIONS.some((i) => i.key === x)),
+        category: d.category ?? "Custom", permission_level: d.permission_level ?? "approve" }));
+      toast.show(d.duplicate_warning || d.trademark_flag || "Configuration generated. Review and save.", d.duplicate_warning || d.trademark_flag ? "error" : "success");
+    } catch (e: any) { toast.show(e.message, "error"); } finally { setGen(false); }
+  };
   const [err, setErr] = useState("");
   useEffect(() => {
     if (existing.data) setF({ ...existing.data, goals: existing.data.goals.join(", "), skills: existing.data.skills.join(", ") });
@@ -52,6 +65,13 @@ export default function Builder() {
     <View style={s.root}>
       <Header title={id ? "Edit agent" : "Agent Builder"} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingBottom: bottom }]}>
+        {!id && (
+          <Card style={s.group}>
+            <Text style={t.h3}>Describe your agent</Text>
+            <Field value={desc} onChangeText={setDesc} multiline placeholder="e.g. An agent that reads my support inbox, drafts friendly replies and flags refunds" testID="builder-describe-input" />
+            <Btn label="Generate configuration" icon="zap" loading={gen} onPress={generate} testID="builder-generate-button" />
+          </Card>
+        )}
         <Card style={s.group}>
           <Field label="Agent name *" value={f.name} onChangeText={set("name")} placeholder="e.g. Lead Reply Agent" testID="builder-name-input" />
           <Field label="Description" value={f.description} onChangeText={set("description")} placeholder="What it does in one line" testID="builder-description-input" />
@@ -67,6 +87,10 @@ export default function Builder() {
         <Card style={s.group}>
           <Text style={t.label}>Connected tools</Text>
           <Options testIDPrefix="builder-tool" items={INTEGRATIONS} selected={f.tools} onToggle={(k) => set("tools")(tog(f.tools, k))} />
+          <Text style={t.label}>Permission level</Text>
+          <Options testIDPrefix="builder-level" items={LEVELS} selected={[f.permission_level ?? "approve"]} onToggle={set("permission_level")} />
+          <Text style={t.label}>Status</Text>
+          <Options testIDPrefix="builder-active" items={[{ key: "on", label: "Active" }, { key: "off", label: "Deactivated" }]} selected={[f.active === false ? "off" : "on"]} onToggle={(k) => set("active")(k === "on")} />
           <Text style={t.label}>Permissions</Text>
           <Options testIDPrefix="builder-permission" items={perms} selected={f.permissions} onToggle={(k) => set("permissions")(tog(f.permissions, k))} />
           <Text style={t.small}>A tool works only when its integration is connected and the matching permission is on.</Text>

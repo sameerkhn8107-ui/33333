@@ -9,7 +9,7 @@ import {
   Btn, Card, Empty, ErrorView, Field, IconTile, Loading, Pill, SearchBar, Sheet, StatusPill, TextTabs, TopBar, timeAgo, useBottomSpace, useText,
 } from "@/src/ui";
 
-export default function Apps() {
+export function LegacyApps() {
   const s = useStyles();
   const t = useText();
   const toast = useToast();
@@ -74,7 +74,7 @@ export default function Apps() {
           Gmail, Calendar and Notion are linked to the owner’s accounts. Enter the owner key once on this device so only you can let agents use them.
           This is not a login: your workspace stays private and no account is created.
         </Text>
-        <Field label="Owner key" value={key} onChangeText={setKey} placeholder="VELIX-XXXXXXXX" testID="owner-key-input" secure />
+        <Field label="Owner key" value={key} onChangeText={setKey} placeholder="TEAMLO-XXXXXXXX" testID="owner-key-input" secure />
         <Btn label="Unlock" icon="unlock" loading={unlockM.isPending} testID="owner-key-submit"
           onPress={() => unlockM.mutate(key, { onSuccess: () => { toast.show("Integrations unlocked", "success"); setUnlock(false); setKey(""); }, onError: (e) => toast.show(e.message, "error") })} />
       </Sheet>
@@ -127,3 +127,5 @@ const useStyles = makeStyles((c) => ({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   logRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 }));
+
+export { default } from "@/src/screens/integrations";

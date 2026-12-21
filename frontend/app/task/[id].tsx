@@ -58,7 +58,7 @@ export default function TaskScreen() {
         {!isNew && (
           <Card style={{ gap: 10 }}>
             <View style={s.row}><Text style={[t.h3, { flex: 1 }]}>Execution</Text><StatusPill status={q.data?.status} testID="task-status" /></View>
-            <Text style={t.small}>Runs with {f.team_id ? "the assigned team" : f.agent_id ? "the assigned agent" : "VELIX Core (no agent assigned)"}.</Text>
+            <Text style={t.small}>Runs with {f.team_id ? "the assigned team" : f.agent_id ? "the assigned agent" : "TEAMLO Core (no agent assigned)"}.</Text>
             <Btn label={running ? "Running…" : "Run task"} icon="play" disabled={running} loading={run.isPending} testID="task-run-button"
               onPress={() => run.mutate(undefined, { onSuccess: (r: any) => router.push(`/run/${r.id}`), onError: (e) => toast.show(e.message, "error") })} />
             {q.data?.result && <><Text style={t.label}>Result</Text><View testID="task-result"><MD text={q.data.result} /></View></>}

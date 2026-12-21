@@ -40,7 +40,7 @@ TOOLS = {
     "memory.save": {"integration": None, "permission": None, "sensitive": False,
                     "desc": "Save a fact to long-term memory. args: {content}"},
     "tasks.create": {"integration": None, "permission": "modify_tasks", "sensitive": False,
-                     "desc": "Create a task in the VELIX workspace. args: {title, description?, priority?: low|medium|high}"},
+                     "desc": "Create a task in the TEAMLO AI workspace. args: {title, description?, priority?: low|medium|high}"},
 }
 
 CONNECTORS = [
@@ -132,7 +132,7 @@ MARKETPLACE = [
     _t("mk_tutor", "Study Tutor", "Education", "award", None, "Lessons, quizzes & explanations",
        ["Lessons", "Quizzes"], [], [], "Patient tutor", "Teach concepts step by step and create quizzes.",
        ["Real understanding"], ["Teaching"]),
-    _t("mk_task_organizer", "Task Organizer", "Productivity", "check-square", "Popular", "Break goals into VELIX tasks",
+    _t("mk_task_organizer", "Task Organizer", "Productivity", "check-square", "Popular", "Break goals into TEAMLO AI tasks",
        ["Planning", "Task creation", "Weekly reports"], [], ["modify_tasks"], "Productivity coach",
        "Break goals into concrete tasks and create them in the workspace.", ["Organised work"], ["Planning"]),
 ]

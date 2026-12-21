@@ -74,6 +74,21 @@ export default function RunScreen() {
           </Card>
         )}
 
+        {r.kind === "orchestrated" && (r.plan ?? []).length > 0 && (
+          <Card style={{ gap: 10 }} testID="run-agent-activity">
+            <Text style={t.label}>Agent activity · Chief Orchestrator</Text>
+            {!!r.understanding && <Text style={t.small}>{r.understanding}</Text>}
+            {r.plan.map((p: any) => (
+              <View key={p.id} style={{ gap: 4 }} testID={`run-subtask-${p.id}`}>
+                <View style={s.row}><Text style={[t.body, { flex: 1 }]} onPress={() => router.push(`/hub/${p.agent_id}`)}>{p.agent_name} · {p.title}</Text><StatusPill status={p.status === "pending" ? "pending" : p.status} /></View>
+                {p.depends_on?.length > 0 && <Text style={t.small}>after {p.depends_on.join(", ")}</Text>}
+                {!!p.output && p.status !== "running" && <Text style={t.small} numberOfLines={4}>{p.output}</Text>}
+              </View>
+            ))}
+            {!!r.verification && <Text style={t.small}>Verification: {r.verification.slice(0, 400)}</Text>}
+          </Card>
+        )}
+        {!!r.document_id && <Btn icon="file-text" label="Open generated document" onPress={() => router.push(`/document/${r.document_id}`)} testID="run-document-button" />}
         {r.error && <Card style={{ backgroundColor: colors.errorTint, borderColor: colors.errorTint }} testID="run-error"><Text style={[t.body, { color: colors.onErrorTint }]}>{r.error}</Text></Card>}
         {r.output && (
           <Card style={{ gap: 8 }} testID="run-output">

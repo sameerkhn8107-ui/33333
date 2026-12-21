@@ -4,7 +4,7 @@ import { BASE, getToken } from "@/src/api";
 export async function streamPost(
   path: string,
   body: any,
-  on: { delta: (t: string) => void; done: () => void; error: (m: string) => void },
+  on: { delta: (t: string) => void; done: () => void; error: (m: string) => void; meta?: (m: any) => void },
 ) {
   const token = await getToken();
   const xhr = new XMLHttpRequest();
@@ -28,6 +28,7 @@ export async function streamPost(
         const m = JSON.parse(p.slice(6));
         if (m.delta) on.delta(m.delta);
         if (m.error) on.error(m.error);
+        if (m.meta) on.meta?.(m.meta);
         if (m.done) finish();
       } catch {}
     }

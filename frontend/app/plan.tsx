@@ -31,7 +31,7 @@ export default function Plan() {
   }, [text]);
 
   const p: any = plan.data;
-  const executors = [{ key: "core", label: "VELIX Core" }, ...(agents.data ?? []).map((a) => ({ key: a.id, label: a.name })),
+  const executors = [{ key: "core", label: "TEAMLO Core" }, ...(agents.data ?? []).map((a) => ({ key: a.id, label: a.name })),
     ...(teams.data ?? []).map((tm) => ({ key: `team:${tm.id}`, label: `Team · ${tm.name}` }))];
 
   const start = () => {

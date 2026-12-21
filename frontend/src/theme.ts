@@ -1,4 +1,4 @@
-// VELIX design tokens. Keys match the "color" block of /app/design_guidelines.json.
+// TEAMLO AI design tokens. Keys match the "color" block of /app/design_guidelines.json.
 // Plain key = background, `on` partner = text/icon on top of it.
 
 import { useMemo, useSyncExternalStore } from "react";

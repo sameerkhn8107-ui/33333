@@ -76,7 +76,7 @@ export default function Files() {
       <TextTabs testIDPrefix="files-folder" value={folder} onChange={setFolder} items={[{ key: "all", label: "All files" }, ...(folders.data ?? []).map((f) => ({ key: f.id, label: f.name }))]} />
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: bottom }]} refreshControl={<RefreshControl refreshing={files.isRefetching} onRefresh={files.refetch} tintColor={colors.onSurface} />}>
         <Btn label={uploading ? "Uploading…" : "Upload file"} icon="upload" loading={uploading} onPress={pick} testID="files-upload-button" />
-        <Text style={t.small}>Pick any document, image, PDF or video (max 20 MB). VELIX only reads the file you choose; no storage permission is needed.</Text>
+        <Text style={t.small}>Pick any document, image, PDF or video (max 20 MB). TEAMLO AI only reads the file you choose; no storage permission is needed.</Text>
         {files.isLoading ? <Loading /> : files.error ? <ErrorView message={(files.error as Error).message} onRetry={files.refetch} /> : list.length === 0 ? (
           <Empty icon="file" title="No files here" body="Uploaded files can be attached to chats, used as agent knowledge and linked to projects." testID="files-empty" />
         ) : list.map((f) => (

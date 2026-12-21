@@ -40,6 +40,12 @@ export default function Settings() {
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: bottom }]}>
         <Text style={t.label}>Appearance</Text>
         <Card style={{ gap: 10 }}>
+          <Text style={t.h3}>TEAMLO AI controls</Text>
+          <Btn small variant="light" icon="cpu" label="AI models, fallback & usage" onPress={() => router.push("/models")} testID="settings-models" />
+          <Btn small variant="light" icon="bar-chart-2" label="Admin dashboard" onPress={() => router.push("/admin")} testID="settings-admin" />
+          <Btn small variant="light" icon="lock" label="Privacy, data export & terms" onPress={() => router.push("/privacy")} testID="settings-privacy" />
+        </Card>
+        <Card style={{ gap: 10 }}>
           <Text style={t.h3}>Theme</Text>
           <Options testIDPrefix="settings-theme" items={[{ key: "system", label: "System" }, { key: "light", label: "Light" }, { key: "dark", label: "Dark" }]} selected={[theme]}
             onToggle={(k) => { setTheme(k as ThemePref); saveThemePref(k as ThemePref); }} />
@@ -89,7 +95,7 @@ export default function Settings() {
 
         <Text style={t.label}>Application</Text>
         <Card style={{ gap: 6 }} testID="settings-app-info">
-          <Text style={t.h3}>VELIX · Step 1</Text>
+          <Text style={t.h3}>TEAMLO AI · Global Agent Ecosystem</Text>
           <Text style={t.small}>Version {Constants.expoConfig?.version ?? "1.0.0"}</Text>
           <Text style={t.small}>Workspace {ws.data?.id?.slice(0, 8) ?? "…"} · {ws.data?.is_owner ? "owner integrations unlocked" : "integrations locked"}</Text>
           <Text style={t.small}>Step 2: web research, browser automation, payments, CRM, WhatsApp, Telegram, Sheets and phone notifications.</Text>

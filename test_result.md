@@ -101,3 +101,93 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+user_problem_statement: "Rebrand to TEAMLO AI and extend into a global AI agent ecosystem: 515 specialist agents (30 categories) with discovery, likes/ratings/favorites, agent workspaces with chat, multi-agent Chief Orchestrator, model gateway (Universal Key + user Groq/OpenRouter/OpenAI/Anthropic/Gemini keys, fallback, usage), encrypted credential vault, connector marketplace with real tests, browser automation (Playwright), document generation (PDF/DOCX/XLSX/PPTX/CSV/TXT/MD/PNG/JPG/ZIP), workflow templates & step types, demand-based agent proposals, admin dashboard (owner key), privacy export/delete. No login."
+
+backend:
+  - task: "Hub catalog, search, rankings, engagement (like/favorite/rate/feedback)"
+    implemented: true
+    working: true
+    file: "backend/ecosystem.py, backend/hub_catalog.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "515 agents seeded into hub_agents. /api/hub/categories, /hub/agents, /hub/search, /hub/rankings, /hub/me, /hub/recommended, /hub/agents/{id}, like toggle, favorite toggle, rate (update), feedback, report. Manually verified like/rate."
+  - task: "Agent workspace chat SSE + run as task"
+    implemented: true
+    working: true
+    file: "backend/ecosystem.py, backend/gateway.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "POST /hub/agents/{id}/conversations then POST /hub/conversations/{cid}/messages streams SSE with meta. POST /hub/agents/{id}/run starts a pinned orchestrated run."
+  - task: "Chief Orchestrator multi-agent runs"
+    implemented: true
+    working: true
+    file: "backend/ecosystem.py, backend/engine.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "POST /api/orchestrate {command, output_format}. Run has kind=orchestrated, plan[] with per-agent status, verification, output, document_id. Control pause/stop/retry via /runs/{id}/control. Verified 4-agent run completed."
+  - task: "Documents generate/convert/regenerate/rename/delete/link/import"
+    implemented: true
+    working: true
+    file: "backend/ecosystem.py, backend/docgen.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Generation is async (status generating->ready). Verified pdf/docx/pptx ready with sizes."
+  - task: "Connectors marketplace, vault, AI models & usage, browser sessions, workflow templates, history, privacy, admin"
+    implemented: true
+    working: "NA"
+    file: "backend/ecosystem.py, backend/integrations_hub.py, backend/vault.py, backend/browser.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "/connectors (connect with wrong key must show status error, never connected), /ai/models, PUT /ai/settings (rejects unavailable models), /ai/usage, /browser/sessions (example.com verified), /workflow-templates, /workflows/from-template/{id}, /workflows/{id}/duplicate, /history, /privacy/export, /privacy/delete-all {confirm:'DELETE'}, /admin/* requires owner unlock (403 otherwise; key in memory/test_credentials.md), /agents/generate."
+
+metadata:
+  created_by: "main_agent"
+  version: "2.0"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Hub catalog, search, rankings, engagement (like/favorite/rate/feedback)"
+    - "Chief Orchestrator multi-agent runs"
+    - "Documents generate/convert/regenerate/rename/delete/link/import"
+    - "Connectors marketplace, vault, AI models & usage, browser sessions, workflow templates, history, privacy, admin"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Auth: POST /api/workspace/bootstrap {} returns token; send Authorization: Bearer <token>. AI calls take 30-120s; only one in-flight model request per key, so run AI tests sequentially. Never approve approvals. Do not test /privacy/delete-all on a workspace you still need."
+
+#====================================================================================================
+# Backend testing run (testing agent) - /app/backend_test.py (103 checks, all PASS)
+#====================================================================================================
+backend_test_run_1:
+  - agent: "testing"
+    working: true
+    comment: "All 4 focus tasks verified via external URL: Hub (categories 30/515, sort, search best=ag-bizora, profile, like/favorite/rate/feedback/report, rankings, me, recommended, 429 after 40 engage calls), agent chat SSE (delta/meta/done, messages persisted), orchestrator (run completed, plan statuses, output, document_id, doc ready; stop -> stopped -> retry new run), documents (xlsx generate, convert docx v2, rename, signed link + bytes download, tampered sig rejected, soft delete), connectors (telegram fake -> error, masked, test, delete, 422), AI models/settings (400 for unavailable own: model)/usage, browser session (screenshot_file_id + Example Domain), workflows, admin (403 locked, unlock, overview, demand, proposal generate/approve, duplicate rename 409), agents/generate, history, privacy export (no enc), delete-all on throwaway ws, cross-workspace 404s. Test side effects left: Bizora has 1-2 extra ratings from test workspaces; evolved agent ag-helioscope created (deactivated, active=false) by admin test; TEST_ documents soft-deleted."
+
+agent_communication_testing:
+  - agent: "testing"
+    message: "Backend all green. No failures. Note: frontend/.env only has EXPO_PUBLIC_BACKEND_URL (not REACT_APP_BACKEND_URL); I used it for /api tests."

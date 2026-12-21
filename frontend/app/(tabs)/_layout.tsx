@@ -12,9 +12,9 @@ import type { IconName } from "@/src/ui";
 
 const TABS: { name: string; label: string; icon: IconName; sf: string }[] = [
   { name: "home", label: "Home", icon: "home", sf: "house.fill" },
-  { name: "agents", label: "Agent", icon: "cpu", sf: "cpu" },
-  { name: "tasks", label: "Tasks", icon: "check-square", sf: "checklist" },
-  { name: "apps", label: "Apis", icon: "share-2", sf: "point.3.connected.trianglepath.dotted" },
+  { name: "discover", label: "Discover", icon: "compass", sf: "safari" },
+  { name: "agents", label: "My Agents", icon: "cpu", sf: "cpu" },
+  { name: "apps", label: "Apps", icon: "share-2", sf: "point.3.connected.trianglepath.dotted" },
   { name: "more", label: "More", icon: "grid", sf: "square.grid.2x2" },
 ];
 
@@ -72,6 +72,7 @@ export default function TabsLayout() {
       {TABS.map((t) => (
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.label }} />
       ))}
+      <Tabs.Screen name="tasks" options={{ href: null, title: "Tasks" }} />
     </Tabs>
   );
 }

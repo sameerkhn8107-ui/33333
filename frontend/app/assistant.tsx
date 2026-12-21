@@ -93,7 +93,7 @@ export default function Assistant() {
           contentContainerStyle={s.list}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Empty icon="message-circle" title="Ask VELIX anything" body="I can explain, plan and break down tasks. Tap “Run as task” under a reply to execute it with your agents and connected tools." testID="assistant-empty" />}
+          ListEmptyComponent={<Empty icon="message-circle" title="Ask TEAMLO AI anything" body="I can explain, plan and break down tasks. Tap “Run as task” under a reply to execute it with your agents and connected tools." testID="assistant-empty" />}
           renderItem={({ item, index }) => item.role === "user" ? (
             <View style={s.userBubble} testID={`assistant-msg-user-${index}`}>
               <Text style={s.userText}>{item.display ?? item.content}</Text>
@@ -115,7 +115,7 @@ export default function Assistant() {
           {attach.length > 0 && <Text style={[t.small, { marginBottom: 6 }]}><Feather name="paperclip" size={11} /> {attach.length} file(s) attached</Text>}
           <View style={s.inputRow}>
             <RoundBtn icon="paperclip" testID="assistant-attach-button" onPress={() => setAttachOpen(true)} />
-            <TextInput testID="assistant-input" value={text} onChangeText={setText} placeholder="Message VELIX…" placeholderTextColor={colors.muted} style={s.input} multiline />
+            <TextInput testID="assistant-input" value={text} onChangeText={setText} placeholder="Message TEAMLO AI…" placeholderTextColor={colors.muted} style={s.input} multiline />
             <Pressable testID="assistant-send-button" onPress={send} disabled={busy || !text.trim()} style={[s.send, (busy || !text.trim()) && { opacity: 0.4 }]}>
               <Feather name={busy ? "loader" : "arrow-up"} size={18} color={colors.onBrandPrimary} />
             </Pressable>

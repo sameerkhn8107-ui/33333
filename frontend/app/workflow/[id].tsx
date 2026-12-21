@@ -36,14 +36,15 @@ export default function WorkflowScreen() {
     [st[i], st[j]] = [st[j], st[i]];
     return { ...p, steps: st };
   });
-  const agentItems = [{ key: "core", label: "VELIX Core" }, ...(agents.data ?? []).map((a) => ({ key: a.id, label: a.name }))];
+  const agentItems = [{ key: "core", label: "TEAMLO Core" }, ...(agents.data ?? []).map((a) => ({ key: a.id, label: a.name }))];
 
   const submit = () => {
     if (!f.name.trim()) return setErr("Workflow name is required");
-    if (f.steps.some((x: any) => !x.instruction.trim())) return setErr("Every step needs an instruction");
+    if (f.steps.some((x: any) => !(x.instruction || "").trim() && (x.type ?? "agent") === "agent")) return setErr("Every agent step needs an instruction");
+    f.steps.forEach((x: any) => { if (!(x.instruction || "").trim()) x.instruction = x.type === "delay" ? "Wait" : x.type === "approval" ? "Approve to continue" : `Run ${x.tool}`; });
     setErr("");
     save.mutate({ name: f.name, description: f.description, trigger: f.trigger, enabled: f.enabled,
-      steps: f.steps.map((x: any) => ({ ...x, agent_id: x.agent_id === "core" ? null : x.agent_id })) }, {
+      steps: f.steps.map(({ argsText: _a, ...x }: any) => ({ ...x, agent_id: x.agent_id === "core" ? null : x.agent_id })) }, {
       onSuccess: (r: any) => { toast.show("Workflow saved", "success"); if (isNew) router.replace(`/workflow/${r.id}`); }, onError: (e) => toast.show(e.message, "error"),
     });
   };
@@ -62,7 +63,7 @@ export default function WorkflowScreen() {
           {f.trigger.type === "interval" && <>
             <Options testIDPrefix="workflow-interval" items={[[60, "Hourly"], [180, "Every 3h"], [720, "Every 12h"], [1440, "Daily"], [10080, "Weekly"]].map(([k, l]) => ({ key: String(k), label: String(l) }))}
               selected={[String(f.trigger.every_minutes)]} onToggle={(k) => setF({ ...f, trigger: { ...f.trigger, every_minutes: Number(k) } })} />
-            <Text style={t.small}>Scheduled runs execute on the VELIX server, not on your phone, so they work even when the app is closed. Sensitive actions still wait for your approval.</Text>
+            <Text style={t.small}>Scheduled runs execute on the TEAMLO AI server, not on your phone, so they work even when the app is closed. Sensitive actions still wait for your approval.</Text>
           </>}
           <View style={s.row}>
             <Text style={[t.h3, { flex: 1 }]}>Enabled</Text>
@@ -77,8 +78,19 @@ export default function WorkflowScreen() {
               <RoundBtn icon="arrow-down" testID={`workflow-step-down-${i}`} onPress={() => move(i, 1)} />
               <RoundBtn icon="x" testID={`workflow-step-remove-${i}`} onPress={() => setF({ ...f, steps: f.steps.filter((_: any, j: number) => j !== i) })} />
             </View>
-            <Text style={t.label}>Agent</Text>
-            <Options testIDPrefix={`workflow-step-agent-${i}`} items={agentItems} selected={[st.agent_id ?? "core"]} onToggle={(k) => setStep(i, "agent_id", k)} />
+            <Text style={t.label}>Step type</Text>
+            <Options testIDPrefix={`workflow-step-type-${i}`} items={[{ key: "agent", label: "AI agent" }, { key: "tool", label: "Integration action" }, { key: "approval", label: "Approval" }, { key: "delay", label: "Delay" }]}
+              selected={[st.type ?? "agent"]} onToggle={(k) => setStep(i, "type", k)} />
+            {st.type === "delay" && <Field label="Minutes to wait" value={String(st.minutes ?? 1)} onChangeText={(v) => setStep(i, "minutes", Math.max(1, Math.min(1440, parseInt(v, 10) || 1)))} keyboardType="numeric" testID={`workflow-step-minutes-${i}`} />}
+            {st.type === "tool" && <>
+              <Field label="Tool (e.g. web.search, telegram.send, docs.create)" value={st.tool ?? ""} onChangeText={(v) => setStep(i, "tool", v.trim())} testID={`workflow-step-tool-${i}`} />
+              <Field label='Arguments as JSON (use "{{previous}}" for the previous output)' value={st.argsText ?? JSON.stringify(st.args ?? {})} testID={`workflow-step-args-${i}`}
+                onChangeText={(v) => { setStep(i, "argsText", v); try { setStep(i, "args", JSON.parse(v)); } catch {} }} />
+            </>}
+            {(st.type ?? "agent") === "agent" && <>
+              <Text style={t.label}>Agent</Text>
+              <Options testIDPrefix={`workflow-step-agent-${i}`} items={agentItems} selected={[st.agent_id ?? "core"]} onToggle={(k) => setStep(i, "agent_id", k)} />
+            </>}
             <Field label="Action / instruction" value={st.instruction} onChangeText={(v) => setStep(i, "instruction", v)} multiline placeholder="e.g. Find unpaid invoice emails from the last 7 days" testID={`workflow-step-instruction-${i}`} />
             <Text style={t.label}>Condition</Text>
             <Options testIDPrefix={`workflow-step-cond-${i}`} items={i === 0 ? COND.slice(0, 1) : COND} selected={[st.condition]} onToggle={(k) => setStep(i, "condition", k)} />

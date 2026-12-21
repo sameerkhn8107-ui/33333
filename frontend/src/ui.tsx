@@ -174,9 +174,9 @@ export function TopBar({ title, logo }: { title?: string; logo?: boolean }) {
   return (
     <View style={[s.topbar, { paddingTop: insets.top + 8 }]}>
       {logo ? (
-        <View style={s.logoRow} testID="velix-logo">
-          <View style={s.logoMark}><Text style={[s.logoV, { color: colors.onBrandPrimary }]}>V</Text></View>
-          <Text style={s.logoText}>Velix</Text>
+        <View style={s.logoRow} testID="teamlo-logo">
+          <View style={s.logoMark}><Text style={[s.logoV, { color: colors.onBrandPrimary }]}>T</Text></View>
+          <Text style={s.logoText}>TEAMLO AI</Text>
         </View>
       ) : (
         <Text style={s.topTitle} numberOfLines={1}>{title}</Text>

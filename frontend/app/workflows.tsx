@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 
-import { put, useM, useQ } from "@/src/api";
+import { put, useM, useQ, post } from "@/src/api";
 import { makeStyles, useTheme } from "@/src/theme";
 import { useToast } from "@/src/toast";
 import { Btn, Card, Empty, ErrorView, Header, Loading, Pill, useBottomSpace, useText } from "@/src/ui";
@@ -14,6 +14,7 @@ export default function Workflows() {
   const { colors } = useTheme();
   const bottom = useBottomSpace(false);
   const { data, isLoading, error, refetch, isRefetching } = useQ<any[]>("/workflows");
+  const templates = useQ<any[]>("/workflow-templates");
   const toggle = useM((w: any) => {
     const { id, workspace_id: _w, created_at: _c, updated_at: _u, next_run_at: _n, ...rest } = w;
     return put(`/workflows/${id}`, { ...rest, enabled: !w.enabled });
@@ -23,6 +24,13 @@ export default function Workflows() {
       <Header title="Workflows" />
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: bottom }]} refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.onSurface} />}>
         <Btn label="New workflow" icon="plus" onPress={() => router.push("/workflow/new")} testID="workflows-create-button" />
+        <Text style={t.label}>Templates</Text>
+        {(templates.data ?? []).map((tp) => (
+          <Card key={tp.id} style={{ gap: 4 }} testID={`workflow-template-${tp.id}`} onPress={async () => {
+            try { const w: any = await post(`/workflows/from-template/${tp.id}`); router.push(`/workflow/${w.id}`); } catch (e: any) { toast.show(e.message, "error"); }
+          }}><Text style={t.h3}>{tp.name}</Text><Text style={t.small}>{tp.description} · created disabled so you can review it first</Text></Card>
+        ))}
+        <Text style={t.label}>Your workflows</Text>
         {isLoading ? <Loading /> : error ? <ErrorView message={(error as Error).message} onRetry={refetch} /> : (data ?? []).length === 0 ? (
           <Empty icon="zap" title="No workflows yet" body="Chain agents into steps with conditions. Run on demand or on a schedule." testID="workflows-empty" />
         ) : data!.map((w) => (

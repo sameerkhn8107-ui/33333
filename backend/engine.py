@@ -1,4 +1,4 @@
-"""VELIX execution engine: agent loop, team orchestrator, workflow runner, approvals, planner.
+"""TEAMLO AI execution engine: agent loop, team orchestrator, workflow runner, approvals, planner.
 
 AI reasoning (LLM) and tool execution (connectors / internal tools) are separate: the model
 only proposes an action as JSON; the engine checks availability, permissions and approvals,
@@ -15,6 +15,12 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 import connectors
 from catalog import TOOLS
+from integrations_hub import TOOLS2
+
+ALL_TOOLS = {**TOOLS, **{k: {**v, 'permission': None} for k, v in TOOLS2.items()}}
+OLD_KIND = {'gmail.send': 'send', 'gmail.create_draft': 'write', 'calendar.create_event': 'write', 'notion.create_page': 'write', 'tasks.create': 'write', 'memory.save': 'write'}
+TOOL_HOOK = None  # set by ecosystem: async (ws, agent, run, name, args)
+ORCH = None  # set by ecosystem: async (ws, run) -> str
 
 log = logging.getLogger("velix.engine")
 db = None  # set by server
@@ -24,9 +30,9 @@ ACTIVE = ["planning", "running", "waiting_approval", "paused"]
 _tasks: set = set()
 
 CORE_AGENT = {
-    "id": "core", "name": "VELIX Core", "role": "Universal personal AI agent",
+    "id": "core", "name": "TEAMLO Core", "role": "Universal personal AI agent",
     "instructions": "Complete the user's task end-to-end using the available tools. Be concise and factual.",
-    "goals": [], "skills": ["Planning", "Writing", "Research"], "tools": ["gmail", "googlecalendar", "notion"],
+    "goals": [], "skills": ["Planning", "Writing", "Research"], "tools": ["gmail", "googlecalendar", "notion", "browser", "tavily", "github", "slack", "telegram"],
     "permissions": ["read_emails", "draft_emails", "send_emails", "access_calendar", "modify_tasks", "external_actions"],
     "memory_enabled": True, "max_steps": 10, "approval_required": [], "knowledge_file_ids": [],
 }
@@ -55,12 +61,9 @@ def parse_json(text: str):
 
 
 async def llm(ws_id: str, system: str, prompt: str, history: list | None = None) -> str:
-    async with LLM_LOCK:
-        chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=uid(), system_message=system,
-                       initial_messages=[{"role": "system", "content": system}, *(history or [])]).with_model(*MODEL)
-        out = await chat.send_message(UserMessage(text=prompt))
-    await db.workspaces.update_one({"id": ws_id}, {"$inc": {"usage.llm_calls": 1}})
-    return out
+    import gateway
+    ws = await db.workspaces.find_one({"id": ws_id}, {"_id": 0}) or {"id": ws_id}
+    return await gateway.complete(ws, system, prompt, history)
 
 
 async def activity(ws_id, kind, message, ref=None):
@@ -91,10 +94,14 @@ async def set_status(run, status, **extra):
 
 
 async def available_integrations(ws) -> set:
-    if not ws.get("is_owner"):
-        return set()
-    disabled = ws.get("disabled_integrations", [])
-    return {p for p in ("gmail", "googlecalendar", "notion") if connectors.connection_id(p) and p not in disabled}
+    import integrations_hub
+    import vault
+    out = {"web", "docs"} | ({"browser"} if integrations_hub.browser_path() else set())
+    out |= {k for k, c in (await vault.listing(ws["id"])).items() if c.get("status") == "connected"}
+    if ws.get("is_owner"):
+        disabled = ws.get("disabled_integrations", [])
+        out |= {p for p in ("gmail", "googlecalendar", "notion") if connectors.connection_id(p) and p not in disabled}
+    return out
 
 
 def agent_tools(agent, avail) -> list:
@@ -107,8 +114,33 @@ def agent_tools(agent, avail) -> list:
             continue
         if name == "memory.save" and not agent.get("memory_enabled", True):
             continue
+        if not level_allows(agent, OLD_KIND.get(name, "read")):
+            continue
         out.append(name)
+    for name, spec in TOOLS2.items():
+        integ = spec["integration"]
+        if integ not in avail or (integ not in ("web", "docs") and integ not in agent.get("tools", [])):
+            continue
+        if level_allows(agent, spec["kind"]):
+            out.append(name)
     return out
+
+
+def level_allows(agent, kind) -> bool:
+    level = agent.get("permission_level", "approve")
+    if level == "read_only":
+        return kind == "read"
+    if level == "draft_only":
+        return kind != "send"
+    return True
+
+
+def needs_approval(agent, name) -> bool:
+    spec = ALL_TOOLS[name]
+    if not spec["sensitive"]:
+        return False
+    kind = spec.get("kind") or OLD_KIND.get(name, "write")
+    return not (agent.get("permission_level") == "autonomous" and kind == "write")
 
 
 async def checkpoint(run):
@@ -156,7 +188,7 @@ async def knowledge_text(ws_id, file_ids) -> str:
 
 
 async def exec_tool(ws, agent, run, name, args):
-    spec = TOOLS[name]
+    spec = ALL_TOOLS[name]
     if name == "memory.save":
         await db.memory.insert_one({"id": uid(), "workspace_id": ws["id"], "agent_id": None if agent["id"] == "core" else agent["id"],
                                     "content": str(args.get("content", ""))[:2000], "tags": ["agent"], "source": agent["name"],
@@ -171,7 +203,7 @@ async def exec_tool(ws, agent, run, name, args):
         await activity(ws["id"], "task", f"{agent['name']} created task \"{t['title']}\"", t["id"])
         return {"task_id": t["id"], "status": "created"}
     try:
-        result = await connectors.run_tool(name, args)
+        result = await (TOOL_HOOK(ws, agent, run, name, args) if name in TOOLS2 else connectors.run_tool(name, args))
         await db.integration_logs.insert_one({"id": uid(), "workspace_id": ws["id"], "integration": spec["integration"], "action": name,
                                               "ok": True, "run_id": run["id"], "message": "ok", "created_at": now()})
         return result
@@ -182,8 +214,8 @@ async def exec_tool(ws, agent, run, name, args):
 
 
 def build_system(agent, tools, memories, knowledge):
-    tool_lines = "\n".join(f"- {t}: {TOOLS[t]['desc']}" for t in tools) or "- (no tools available: reasoning and writing only)"
-    return f"""You are {agent['name']}, a VELIX AI agent. Role: {agent.get('role') or 'assistant'}.
+    tool_lines = "\n".join(f"- {t}: {ALL_TOOLS[t]['desc']}" for t in tools) or "- (no tools available: reasoning and writing only)"
+    return f"""You are {agent['name']}, a TEAMLO AI agent. Role: {agent.get('role') or 'assistant'}.
 Instructions: {agent.get('instructions') or 'Help the user.'}
 Goals: {', '.join(agent.get('goals', [])) or '-'}. Skills: {', '.join(agent.get('skills', [])) or '-'}.
 Current UTC time: {now()}.
@@ -235,7 +267,7 @@ async def run_agent(ws, run, agent, task_input, context=""):
             prompt = f"OBSERVATION: tool '{name}' is not available. Available tools: {tools}. Continue without it or give the final answer."
             continue
         draft_rule = name == "gmail.create_draft" and ws.get("settings", {}).get("approve_drafts")
-        if TOOLS[name]["sensitive"] or name in agent.get("approval_required", []) or draft_rule:
+        if needs_approval(agent, name) or name in agent.get("approval_required", []) or draft_rule:
             appr = {"id": uid(), "workspace_id": ws["id"], "run_id": run["id"], "agent_name": agent["name"], "tool": name,
                     "args": args, "summary": f"{agent['name']} wants to run {name}", "status": "pending", "created_at": now(), "decided_at": None}
             await db.approvals.insert_one(appr.copy())
@@ -314,6 +346,60 @@ async def run_workflow(ws, run, wf):
     prev_ok, prev_out, results = True, "", []
     await db.runs.update_one({"id": run["id"]}, {"$set": {"progress": {"done": 0, "total": len(steps)}}})
     for i, s in enumerate(steps):
+        await checkpoint(run)
+        stype = s.get("type") or "agent"
+        if stype == "delay":
+            mins = min(int(s.get("minutes") or 1), 1440)
+            await emit(run["id"], "info", f"Step {i + 1}: waiting {mins} minute(s)")
+            for _ in range(mins * 12):
+                await asyncio.sleep(5)
+                await checkpoint(run)
+            await db.runs.update_one({"id": run["id"]}, {"$set": {"progress": {"done": i + 1, "total": len(steps)}}})
+            continue
+        if stype == "approval":
+            appr = {"id": uid(), "workspace_id": ws["id"], "run_id": run["id"], "agent_name": wf["name"], "tool": "workflow.approval",
+                    "args": {"previous_output": prev_out[:1500]}, "summary": s.get("instruction") or f"Approve to continue '{wf['name']}'",
+                    "status": "pending", "created_at": now(), "decided_at": None}
+            await db.approvals.insert_one(appr.copy())
+            await set_status(run, "waiting_approval", pending_approval_id=appr["id"])
+            await notify(ws["id"], "approval", "Workflow approval needed", appr["summary"], run["id"])
+            decision = await wait_approval(run, appr["id"])
+            await set_status(run, "running", pending_approval_id=None)
+            await emit(run["id"], "approval", f"Approval step {decision}")
+            if decision != "approved":
+                raise RuntimeError(f"Workflow stopped: approval step {i + 1} was {decision}")
+            results.append(f"## Step {i + 1} · Approval\nApproved by user")
+            continue
+        if stype == "tool":
+            name = s.get("tool")
+            if name not in ALL_TOOLS:
+                raise RuntimeError(f"Unknown tool in step {i + 1}: {name}")
+            args = s.get("args") or {}
+            if prev_out and isinstance(args, dict):
+                args = {k: (v.replace("{{previous}}", prev_out[:3000]) if isinstance(v, str) else v) for k, v in args.items()}
+            if ALL_TOOLS[name]["sensitive"]:
+                appr = {"id": uid(), "workspace_id": ws["id"], "run_id": run["id"], "agent_name": wf["name"], "tool": name, "args": args,
+                        "summary": f"Workflow '{wf['name']}' wants to run {name}", "status": "pending", "created_at": now(), "decided_at": None}
+                await db.approvals.insert_one(appr.copy())
+                await set_status(run, "waiting_approval", pending_approval_id=appr["id"])
+                await notify(ws["id"], "approval", "Approval needed", appr["summary"], run["id"])
+                decision = await wait_approval(run, appr["id"])
+                await set_status(run, "running", pending_approval_id=None)
+                if decision != "approved":
+                    results.append(f"## Step {i + 1} · {name}\nRejected by user")
+                    prev_ok = False
+                    continue
+            try:
+                res = await exec_tool(ws, CORE_AGENT, run, name, args)
+                prev_out, prev_ok = json.dumps(res, default=str)[:4000], True
+                results.append(f"## Step {i + 1} · {name}\n{prev_out[:1500]}")
+                await emit(run["id"], "tool_result", f"{name} done", None, {"preview": prev_out[:600]})
+            except Exception as e:  # noqa: BLE001
+                prev_ok, prev_out = False, ""
+                results.append(f"## Step {i + 1} · {name}\nFAILED: {e}")
+                await emit(run["id"], "error", f"Step {i + 1} failed: {e}")
+            await db.runs.update_one({"id": run["id"]}, {"$set": {"progress": {"done": i + 1, "total": len(steps)}}})
+            continue
         cond = s.get("condition", "always")
         if (cond == "if_previous_succeeded" and not prev_ok) or (cond == "if_previous_contains" and (s.get("condition_value") or "").lower() not in prev_out.lower()):
             await emit(run["id"], "info", f"Step {i + 1} skipped (condition '{cond}' not met)")
@@ -354,6 +440,9 @@ async def execute_run(run_id):
                 raise RuntimeError("Workflow not found")
             await set_status(run, "running")
             output = await run_workflow(ws, run, wf)
+        elif run.get("kind") == "orchestrated":
+            await set_status(run, "running")
+            output = await ORCH(ws, run)
         else:
             agent = CORE_AGENT if run.get("agent_id") in (None, "core") else await db.agents.find_one({"id": run["agent_id"], "workspace_id": ws["id"]}, {"_id": 0})
             if not agent:
@@ -391,7 +480,7 @@ def start(run_id):
 async def plan(ws, text):
     avail = await available_integrations(ws)
     agents = await db.agents.find({"workspace_id": ws["id"]}, {"_id": 0, "id": 1, "name": 1, "description": 1, "tools": 1}).to_list(50)
-    system = """You are the VELIX planner. Analyse the user's request and output ONLY JSON:
+    system = """You are the TEAMLO AI planner. Analyse the user's request and output ONLY JSON:
 {"understanding": "one sentence", "capabilities": ["..."], "steps": [{"title": "...", "uses": "tool/agent/reasoning"}],
  "required_integrations": [subset of "gmail","googlecalendar","notion","web_research","browser","payments","crm","ecommerce","travel","maps","googlesheets","telegram","whatsapp"],
  "recommended_agent_id": "<id from AGENTS or null>", "needs_approval": ["sensitive actions"], "notes": "honest limitations"}

@@ -37,14 +37,14 @@ export default function Home() {
 
   const go = (text: string) => {
     if (text.trim().length < 3) return;
-    router.push({ pathname: "/plan", params: { text: text.trim() } });
+    router.push({ pathname: "/command", params: { text: text.trim() } });
     setCmd("");
   };
 
   const quick: { icon: IconName; label: string; to: string; dark?: boolean; id: string }[] = [
     { icon: "zap", label: "New\nAutomation", to: "/workflow/new", id: "new-automation" },
-    { icon: "share-2", label: "Connect\nAPI", to: "/apps", id: "connect-api" },
-    { icon: "message-circle", label: "AI\nAssistant", to: "/assistant", id: "assistant" },
+    { icon: "compass", label: "Discover\nAgents", to: "/discover", id: "discover" },
+    { icon: "users", label: "Multi\nAgent", to: "/command", id: "multi-agent" },
     { icon: "plus", label: "Create\nAgent", to: "/builder", dark: true, id: "create-agent" },
   ];
 

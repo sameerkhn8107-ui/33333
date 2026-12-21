@@ -25,6 +25,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 import connectors  # noqa: E402
+import ecosystem  # noqa: E402
 import engine  # noqa: E402
 from catalog import CATEGORIES, CONNECTORS, MARKETPLACE, MARKETPLACE_BY_ID, PERMISSIONS, STEP2_CONNECTORS, TOOLS  # noqa: E402
 from engine import ACTIVE, activity, now, uid  # noqa: E402
@@ -33,7 +34,7 @@ from storage import APP_NAME, get_object, put_object  # noqa: E402
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 engine.db = db
-logger = logging.getLogger("velix")
+logger = logging.getLogger("teamlo")
 
 _ws_coll = ["agents", "teams", "tasks", "projects", "workflows", "memory", "folders", "runs", "approvals",
             "notifications", "activity", "conversations", "messages", "files", "integration_logs"]
@@ -124,11 +125,12 @@ class SettingsIn(BaseModel):
     memory_enabled: bool = True
     default_max_steps: int = Field(8, ge=1, le=20)
     approve_drafts: bool = False
+    share_memory_between_agents: bool = False
 
 
 @api.put("/settings")
 async def put_settings(body: SettingsIn, w=Depends(ws_dep)):
-    await db.workspaces.update_one({"id": w["id"]}, {"$set": {"settings": body.model_dump()}})
+    await db.workspaces.update_one({"id": w["id"]}, {"$set": {f"settings.{k}": v for k, v in body.model_dump().items()}})
     await activity(w["id"], "settings", "Settings updated")
     return body.model_dump()
 
@@ -147,7 +149,9 @@ class AgentIn(BaseModel):
     instructions: str = Field("", max_length=4000)
     goals: List[str] = []
     skills: List[str] = []
-    tools: List[Literal["gmail", "googlecalendar", "notion"]] = []
+    tools: List[str] = []
+    permission_level: Literal["read_only", "draft_only", "approve", "autonomous"] = "approve"
+    active: bool = True
     knowledge_file_ids: List[str] = []
     memory_enabled: bool = True
     permissions: List[str] = []
@@ -203,8 +207,12 @@ class ProjectIn(BaseModel):
 
 
 class WfStep(BaseModel):
+    type: Literal["agent", "delay", "approval", "tool"] = "agent"
     agent_id: Optional[str] = None
     instruction: str = Field(..., min_length=1, max_length=2000)
+    minutes: int = Field(1, ge=1, le=1440)
+    tool: Optional[str] = None
+    args: dict = {}
     condition: Literal["always", "if_previous_succeeded", "if_previous_contains"] = "always"
     condition_value: str = ""
 
@@ -369,7 +377,7 @@ async def create_run(w, body: RunIn):
         text = text or wf["name"]
     if not text.strip():
         raise HTTPException(400, "Describe what the agent should do")
-    who = "VELIX Core"
+    who = "TEAMLO Core"
     if body.team_id:
         t = await db.teams.find_one({"id": body.team_id, "workspace_id": w["id"]}, {"_id": 0})
         if not t:
@@ -429,6 +437,8 @@ async def control(run_id: str, body: ControlIn, w=Depends(ws_dep)):
     if body.action == "retry":
         if st not in ("failed", "stopped"):
             raise HTTPException(409, "Only failed or stopped runs can be retried")
+        if r.get("kind") == "orchestrated":
+            return await ecosystem.start_orchestration(w, r["input"], r.get("output_format", "auto"), r.get("pinned_agent"))
         return await create_run(w, RunIn(input=r["input"], agent_id=r.get("agent_id"), team_id=r.get("team_id"),
                                           workflow_id=r.get("workflow_id"), task_id=r.get("task_id"), title=r["title"]))
     if st not in ACTIVE:
@@ -679,12 +689,12 @@ async def send_msg(cid: str, body: MsgIn, w=Depends(ws_dep)):
         await db.conversations.update_one({"id": cid}, {"$set": {"title": body.text[:50]}})
     avail = await engine.available_integrations(w)
     agents = [a["name"] for a in await db.agents.find({"workspace_id": w["id"]}, {"_id": 0, "name": 1}).to_list(50)]
-    system = f"""You are the VELIX Assistant, the conversational brain of a personal AI agent operating system.
+    system = f"""You are the TEAMLO AI Assistant, the conversational brain of a personal AI agent operating system.
 You can EXPLAIN and PLAN in this chat. You do NOT execute tools here. Execution happens when the user taps "Run as task"
-under your reply, which hands the request to the VELIX execution engine (real tool calls, approvals for sensitive actions).
+under your reply, which hands the request to the TEAMLO AI execution engine (real tool calls, approvals for sensitive actions).
 Connected & usable integrations right now: {', '.join(sorted(avail)) or 'none'}.
 Installed agents: {', '.join(agents) or 'none'}.
-Not available in Step 1: live web browsing/research, payments, CRM, WhatsApp, Telegram, e-commerce, travel booking.
+TEAMLO AI also has 515 specialist agents in Discover, a Multi-Agent Workspace (Chief Orchestrator), Documents, Browser automation and an Integrations marketplace; point the user there when relevant.
 Be honest: never claim you read emails, calendars or pages in this chat. For tasks, give a short numbered plan and say what
 can be executed, what requires an unavailable integration, and what will require approval. Use concise markdown."""
     chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=cid, system_message=system,
@@ -766,6 +776,7 @@ async def scheduler_loop():
         await asyncio.sleep(60)
 
 
+api.include_router(ecosystem.router)
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -774,6 +785,9 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 @app.on_event("startup")
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    await ecosystem.init(db)
+    await db.browser_sessions.update_many({"status": {"$in": ["queued", "running", "waiting_approval"]}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
+    await db.documents.update_many({"status": "generating"}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
     await db.runs.update_many({"status": {"$in": ACTIVE}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted during execution", "completed_at": now()}})
     await db.approvals.update_many({"status": "pending"}, {"$set": {"status": "cancelled"}})
     app.state.sched = asyncio.create_task(scheduler_loop())
