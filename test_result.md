@@ -191,3 +191,25 @@ backend_test_run_1:
 agent_communication_testing:
   - agent: "testing"
     message: "Backend all green. No failures. Note: frontend/.env only has EXPO_PUBLIC_BACKEND_URL (not REACT_APP_BACKEND_URL); I used it for /api tests."
+
+  - task: "OS modules: accounts, finance, habits, tasks analytics, goals, companies, showcase, vision chat, product analytics"
+    implemented: true
+    working: "NA"
+    file: "backend/os_modules.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "POST /auth/register, /auth/login (returns session token used as Bearer), GET /auth/me, POST /auth/logout, DELETE /auth/account. GET /auth/google/start returns 503 until Google keys exist. Finance: /finance/transactions CRUD, PUT /finance/budgets, /finance/savings, /finance/loans, GET /finance/summary, POST /finance/command (AI). Habits: /habits CRUD, /habits/{id}/checkin {status done|skipped|undo, day?}, /habits/command (AI). GET /tasks-analytics. POST /goals (AI, creates tasks), GET /goals. POST /companies, PUT /companies/{id}/departments/{name}, POST /companies/{id}/command (orchestration). /analytics/events, GET /admin/product-analytics (owner only). Hub cards now include showcase {likes>=1000, rating 4.8-5.0, label} separate from real likes. Agent chat accepts image file_ids (vision via Gemini). Orchestrations register a My Tasks entry (source Multi-agent)."
+
+#====================================================================================================
+# Backend testing run 2 (testing agent) - /app/backend_test_os.py (84 checks, all PASS)
+#====================================================================================================
+backend_test_run_2_os_modules:
+  - agent: "testing"
+    task: "OS modules: accounts, finance, habits, tasks analytics, goals, companies, showcase, vision chat, product analytics"
+    working: true
+    needs_retesting: false
+    comment: "All 10 review areas verified via external URL (EXPO_PUBLIC_BACKEND_URL/api) with 2 fresh users + throwaway users: register/dup 409/short pw 422/login/wrong 401/8 wrong->429/me/logout->401/google start 503; finance CRUD, budget exceeded notification, savings/loans, AI command add + top category Food, cross-user 404 and empty summary; habits streak 2/skip/undo/archive/AI command; tasks-analytics shape+counts, orchestrate -> Multi-agent task, stop; goals milestones+task_ids+Goal Engine tasks; companies 9 depts, dept PUT, command run + stop; hub showcase fields; analytics events + admin 403 -> unlock -> dau>=1; connectors google oauth_user/not_connected; DELETE /auth/account then login 401. Not tested: vision chat with image file_ids, real Google OAuth. Test accounts A/B/DEL deleted via /auth/account; the rate-limit user (test_RL_*@example.com) was left."

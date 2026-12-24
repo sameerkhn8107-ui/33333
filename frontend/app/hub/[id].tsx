@@ -6,7 +6,10 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, post, put, useQ } from "@/src/api";
+import * as ImagePicker from "expo-image-picker";
+
+import { api, BASE, getToken, post, put, useQ } from "@/src/api";
+import { uploadForm } from "@/src/utils/upload";
 import { AgentAvatar, AgentCard, Stars } from "@/src/hub";
 import { streamPost } from "@/src/sse";
 import { F, makeStyles, useTheme } from "@/src/theme";
@@ -72,6 +75,23 @@ export default function AgentWorkspace() {
   const act = async (path: string, body?: any) => {
     try { await post(`/hub/agents/${id}/${path}`, body); refresh(); qc.invalidateQueries({ queryKey: ["/hub/me"] }); } catch (e: any) { toast.show(e.message, "error"); }
   };
+  const pickImage = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return toast.show("Photo access is needed to attach images", "error");
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
+    if (res.canceled || !res.assets?.[0]) return;
+    const im = res.assets[0];
+    try {
+      toast.show("Uploading image…");
+      const token = await getToken();
+      const r = await uploadForm(`${BASE}/api/files/upload`, { headers: { Authorization: `Bearer ${token}` }, fields: { folder_id: "", project_id: "" },
+        files: { file: { uri: im.uri, name: im.fileName ?? `photo-${Date.now()}.jpg`, mimeType: im.mimeType ?? "image/jpeg" } } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(j?.detail ?? `Upload failed (${r.status})`);
+      setAttach((x) => [...x, j.id]);
+      toast.show("Image attached. Ask a question about it.", "success");
+    } catch (e: any) { toast.show(e.message ?? "Upload failed", "error"); }
+  };
   const runTask = async (input: string) => {
     try { const r = await post(`/hub/agents/${id}/run`, { input }); router.push(`/run/${r.id}`); } catch (e: any) { toast.show(e.message, "error"); }
   };
@@ -127,6 +147,7 @@ export default function AgentWorkspace() {
             {attach.length > 0 && <Text style={t.small}><Feather name="paperclip" size={11} /> {attach.length} file(s) attached</Text>}
             <View style={s.inputRow}>
               <RoundBtn icon="paperclip" testID="agent-attach-button" onPress={() => setAttachOpen(true)} />
+              <RoundBtn icon="image" testID="agent-image-button" onPress={pickImage} />
               <TextInput testID="agent-chat-input" value={text} onChangeText={setText} placeholder={`Message ${a.name}…`} placeholderTextColor={colors.muted} style={s.input} multiline />
               <Pressable testID="agent-send-button" onPress={() => send()} disabled={busy || !text.trim()} style={[s.send, (busy || !text.trim()) && { opacity: 0.4 }]}>
                 <Feather name={busy ? "loader" : "arrow-up"} size={18} color={colors.onBrandPrimary} />
@@ -147,6 +168,7 @@ export default function AgentWorkspace() {
             {a.integration_status.length ? a.integration_status.map((i: any) => <Pill key={i.key} label={`${i.name}: ${i.connected ? "connected" : "not connected"}`} t={i.connected ? "success" : "warning"} />) : <Text style={t.small}>None required</Text>}
             {!!a.trademark_flag && <Text style={t.small}>⚠ {a.trademark_flag}</Text>}
           </Card>
+          <Card style={{ gap: 4 }} testID="agent-showcase"><Pill label={`Showcase · ${a.showcase.likes.toLocaleString()} likes · ${a.showcase.rating}★`} t="premium" /><Text style={t.small}>{a.showcase.label}. Genuine engagement is shown below.</Text></Card>
           <Card style={{ gap: 8 }} testID="agent-stats">
             <Text style={t.label}>Real usage statistics</Text>
             <Text style={t.body}>{stt.uses} uses · {stt.users} users · {stt.tasks_completed} completed tasks · {stt.likes} likes</Text>

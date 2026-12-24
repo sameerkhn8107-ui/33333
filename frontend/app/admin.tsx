@@ -15,6 +15,7 @@ export default function Admin() {
   const bottom = useBottomSpace(false);
   const [tab, setTab] = useState("overview");
   const o = useQ<any>("/admin/overview", 30000);
+  const pa = useQ<any>(o.data ? "/admin/product-analytics" : null);
   const dm = useQ<any>(tab === "demand" ? "/admin/demand" : null);
   const pr = useQ<any[]>(tab === "demand" ? "/admin/proposals" : null);
   const [topic, setTopic] = useState("");
@@ -45,6 +46,10 @@ export default function Admin() {
               ["Tasks completed", d.tasks.completed], ["Tasks failed", d.tasks.failed], ["Completion rate", d.tasks.completion_rate == null ? "–" : `${d.tasks.completion_rate}%`], ["Pending proposals", d.proposals_pending], ["Names flagged", d.agents.flagged_names]]
               .map(([l, v]) => <Card key={l as string} style={s.stat} testID={`admin-stat-${l}`}><Text style={t.h2}>{v as any}</Text><Text style={t.small}>{l as string}</Text></Card>)}
           </View>
+          {pa.data && <Card style={{ gap: 4 }} testID="admin-product-analytics"><Text style={t.label}>Active users & screen views</Text>
+            <Text style={t.body}>DAU {pa.data.dau} · WAU {pa.data.wau} · MAU {pa.data.mau} · Registered {pa.data.registered_users} · New (7d) {pa.data.new_users_7d}</Text>
+            {pa.data.top_screens.map((x: any) => <Text key={x.screen} style={t.small}>{x.screen}: {x.views} views</Text>)}
+            <Text style={t.small}>{pa.data.source}</Text></Card>}
           {list("Most liked", d.most_liked, (a) => `${a.likes} likes`)}
           {list("Least liked (used)", d.least_liked, (a) => `${a.likes} likes, ${a.uses} uses`)}
           {list("Highest rated", d.highest_rated, (a) => `${a.avg_rating}★ (${a.ratings_count})`)}

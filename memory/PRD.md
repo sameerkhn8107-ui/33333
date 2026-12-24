@@ -22,3 +22,11 @@ One platform, 515 specialist AI agents, one unified experience. No login (device
 ## Backlog
 - Owner OAuth for Google Docs/Sheets/Drive tools; Gmail-new-message trigger (currently interval polling templates).
 - Voice interaction; vector memory search; true parallel sub-agents (blocked by 1 concurrent model request on the key).
+
+## Sept 2026 — OS modules (session 3)
+- Accounts: email/password (bcrypt, session tokens, lockout), Google sign-in (own OAuth client, pending keys), logout, delete account; sign-in gate; device data migrates into the account on sign-up.
+- Per-user Google Workspace OAuth (vault-encrypted tokens, refresh, revoke detection) + 13 Gmail/Sheets/Docs/Drive/Calendar tools returning real URLs. Needs GOOGLE_CLIENT_ID/SECRET + redirect URI {APP_PUBLIC_URL}/api/auth/google/callback.
+- My Tasks analytics strip; orchestrations/goals register tasks (dedupe).
+- Finance Manager, Habit Tracker, Goals planner, AI Company (9 departments → AI CEO orchestration).
+- Photo understanding in agent chat (Gemini vision). Showcase badges (labelled demo) separate from real metrics.
+- First-party product analytics (DAU/WAU/MAU, screen views) in Admin. Firebase NOT connected.

@@ -107,7 +107,7 @@ export function LegacyApps() {
                   <Btn label="Connect to agents" icon="link" loading={toggle.isPending} testID="integration-enable-button"
                     onPress={() => toggle.mutate({ key: open.key, enabled: true }, { onSuccess: () => { toast.show(`${open.name} connected`, "success"); setOpen(null); }, onError: (e) => toast.show(e.message, "error") })} />
                 ) : null}
-                <Text style={t.small}>Account access itself is managed in Emergent. Sending emails, creating events and writing pages always ask for your approval.</Text>
+                <Text style={t.small}>Owner account access is managed by the app owner. Sending emails, creating events and writing pages always ask for your approval.</Text>
               </>
             )}
           </>

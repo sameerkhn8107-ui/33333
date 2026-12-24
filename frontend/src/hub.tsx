@@ -7,7 +7,7 @@ import { Card, IconName, Pill } from "@/src/ui";
 
 export type HubAgent = {
   id: string; name: string; role: string; category: string; focus: string; icon: IconName; color_hue: number; monogram: string;
-  tagline: string; likes: number; ratings_count: number; avg_rating: number | null; uses: number; source?: string; match?: number;
+  tagline: string; showcase?: { likes: number; rating: number; label: string }; likes: number; ratings_count: number; avg_rating: number | null; uses: number; source?: string; match?: number;
 };
 
 export function AgentAvatar({ a, size = 44 }: { a: Pick<HubAgent, "color_hue" | "monogram" | "icon">; size?: number }) {
@@ -45,13 +45,14 @@ export function AgentCard({ a, onPress, testID }: { a: HubAgent; onPress: () => 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text style={s.name} numberOfLines={1}>{a.name}</Text>
           {a.source && a.source !== "catalog" && <Pill label="New" t="lime" />}
+          {!!a.showcase && <Pill label={`Showcase ${(a.showcase.likes / 1000).toFixed(1)}K · ${a.showcase.rating}★`} t="premium" />}
         </View>
         <Text style={s.role} numberOfLines={1}>{a.role} · {a.category}</Text>
         <Text style={s.tag} numberOfLines={1}>{a.tagline}</Text>
         <View style={s.meta}>
           <Feather name="heart" size={11} color={colors.muted} /><Text style={s.metaT}>{a.likes}</Text>
           <Feather name="star" size={11} color={colors.muted} /><Text style={s.metaT}>{a.avg_rating ? `${a.avg_rating} (${a.ratings_count})` : "No ratings yet"}</Text>
-          <Feather name="activity" size={11} color={colors.muted} /><Text style={s.metaT}>{a.uses} uses</Text>
+          <Feather name="activity" size={11} color={colors.muted} /><Text style={s.metaT}>{a.uses} uses (real)</Text>
         </View>
       </View>
       <Feather name="chevron-right" size={18} color={colors.muted} />

@@ -56,6 +56,7 @@ export default function Tasks() {
   return (
     <View style={s.root}>
       <TopBar title="Tasks" />
+      <TaskAnalytics />
       <View style={s.headRow}>
         <View style={s.toggle}>
           {["list", "board"].map((m) => (
@@ -120,3 +121,17 @@ const useStyles = makeStyles((c) => ({
   colHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   fab: { position: "absolute", right: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: c.brandPrimary, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
 }));
+
+function TaskAnalytics() {
+  const t = useText();
+  const a = useQ<any>("/tasks-analytics", 15000);
+  const d = a.data;
+  if (!d) return null;
+  const items: [string, any][] = [["Total", d.total], ["Pending", d.pending], ["In progress", d.in_progress], ["Done", d.completed], ["Failed", d.failed], ["Overdue", d.overdue], ["Done today", d.today_completed], ["Rate", d.completion_rate == null ? "–" : `${d.completion_rate}%`]];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20, paddingBottom: 8 }} testID="tasks-analytics">
+      {items.map(([l, v]) => <Card key={l} style={{ paddingVertical: 8, paddingHorizontal: 12, minWidth: 76 }}><Text style={t.h3}>{v}</Text><Text style={t.small}>{l}</Text></Card>)}
+      {d.by_agent.slice(0, 3).map(([n, c]: any) => <Card key={n} style={{ paddingVertical: 8, paddingHorizontal: 12 }}><Text style={t.h3}>{c}</Text><Text style={t.small}>{n}</Text></Card>)}
+    </ScrollView>
+  );
+}

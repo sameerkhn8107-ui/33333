@@ -33,7 +33,7 @@ export default function Models() {
         {(m.data?.models ?? []).map((x: any) => (
           <Card key={x.id} style={{ gap: 4 }} testID={`model-${x.id}`}>
             <View style={s.row}><Text style={[t.body, { flex: 1 }]}>{x.label}</Text><Pill label={x.available ? "Available" : "Needs key"} t={x.available ? "success" : "neutral"} /></View>
-            <Text style={t.small}>{x.via === "emergent" ? "Emergent Universal Key" : `Your ${x.via} key`} · {x.caps.join(", ")}{x.price ? ` · ~$${x.price[0]}/$${x.price[1]} per 1M tokens (est.)` : ""}</Text>
+            <Text style={t.small}>{x.via === "emergent" ? "TEAMLO AI cloud key" : `Your ${x.via} key`} · {x.caps.join(", ")}{x.price ? ` · ~$${x.price[0]}/$${x.price[1]} per 1M tokens (est.)` : ""}</Text>
             {x.needs && <Text style={t.small}>{x.needs}</Text>}
           </Card>
         ))}

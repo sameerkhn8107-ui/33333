@@ -26,6 +26,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 import connectors  # noqa: E402
 import ecosystem  # noqa: E402
+import os_modules  # noqa: E402
 import engine  # noqa: E402
 from catalog import CATEGORIES, CONNECTORS, MARKETPLACE, MARKETPLACE_BY_ID, PERMISSIONS, STEP2_CONNECTORS, TOOLS  # noqa: E402
 from engine import ACTIVE, activity, now, uid  # noqa: E402
@@ -75,6 +76,10 @@ async def ws_dep(authorization: str = Header(None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing workspace token")
     w = await db.workspaces.find_one({"token_hash": _hash(authorization[7:])}, {"_id": 0, "token_hash": 0})
+    if not w:
+        sess = await db.sessions.find_one({"token_hash": _hash(authorization[7:])}, {"_id": 0, "workspace_id": 1})
+        if sess:
+            w = await db.workspaces.find_one({"id": sess["workspace_id"]}, {"_id": 0, "token_hash": 0})
     if not w:
         raise HTTPException(401, "Unknown workspace token")
     return w
@@ -777,6 +782,7 @@ async def scheduler_loop():
 
 
 api.include_router(ecosystem.router)
+api.include_router(os_modules.router)
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -786,6 +792,9 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await ecosystem.init(db)
+    os_modules.init(db)
+    await db.sessions.create_index("token_hash", unique=True)
+    await db.users.create_index("email", unique=True)
     await db.browser_sessions.update_many({"status": {"$in": ["queued", "running", "waiting_approval"]}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
     await db.documents.update_many({"status": "generating"}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
     await db.runs.update_many({"status": {"$in": ACTIVE}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted during execution", "completed_at": now()}})

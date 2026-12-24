@@ -119,7 +119,7 @@ def agent_tools(agent, avail) -> list:
         out.append(name)
     for name, spec in TOOLS2.items():
         integ = spec["integration"]
-        if integ not in avail or (integ not in ("web", "docs") and integ not in agent.get("tools", [])):
+        if integ not in avail or (integ not in ("web", "docs", "google") and integ not in agent.get("tools", [])):
             continue
         if level_allows(agent, spec["kind"]):
             out.append(name)

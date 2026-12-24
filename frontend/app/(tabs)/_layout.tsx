@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAuthGate } from "@/src/auth-gate";
 import { usesNativeTabs } from "@/src/navigation";
 import { F, useTheme } from "@/src/theme";
 import type { IconName } from "@/src/ui";
@@ -52,6 +53,8 @@ function PillBar({ state }: BottomTabBarProps) {
 }
 
 export default function TabsLayout() {
+  const gate = useAuthGate();
+  if (gate) return gate;
   if (usesNativeTabs) {
     return (
       <NativeTabs>

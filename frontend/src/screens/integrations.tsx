@@ -2,14 +2,15 @@ import Feather from "@react-native-vector-icons/feather";
 import { useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 
-import { del, post, useQ } from "@/src/api";
+import { del, getToken, post, useQ } from "@/src/api";
+import { googleFlow } from "../../app/login";
 import { F, makeStyles, useTheme } from "@/src/theme";
 import { useToast } from "@/src/toast";
 import { Btn, Card, Field, Options, Pill, Sheet, timeAgo, TopBar, useBottomSpace, useText } from "@/src/ui";
 
 const TONE: Record<string, any> = { connected: "success", configured: "info", error: "error", untested: "warning", locked: "warning", not_connected: "neutral", requires_partner: "premium", unavailable: "error" };
 const LABEL: Record<string, string> = { connected: "Connected", configured: "Configured", error: "Error", untested: "Untested", locked: "Locked", not_connected: "Not connected", requires_partner: "Partner approval needed", unavailable: "Unavailable" };
-const AUTH: Record<string, string> = { builtin: "Built in", api_key: "API key", oauth_owner: "OAuth (owner account)", partner: "Partner programme" };
+const AUTH: Record<string, string> = { builtin: "Built in", api_key: "API key", oauth_owner: "OAuth (owner account)", oauth_user: "OAuth (your own account)", partner: "Partner programme" };
 
 export default function Integrations() {
   const s = useStyles();
@@ -66,6 +67,12 @@ export default function Integrations() {
               <Btn small variant="danger" icon="x" label="Disconnect" testID="integration-disconnect-button" onPress={() => act(() => del(`/connectors/${sel.key}`))} />
             </View>}
             {!!sel.docs && <Btn small variant="outline" icon="external-link" label="Where do I get this?" onPress={() => Linking.openURL(sel.docs)} />}
+          </>}
+          {sel.auth === "oauth_user" && <>
+            {sel.status === "connected" && <Text style={t.small}>Connected as {sel.account}. Scopes: Gmail, Sheets, Docs, Drive (app files), Calendar events.</Text>}
+            <Btn label={sel.status === "connected" ? "Reconnect Google" : "Connect my Google account"} icon="user-check" loading={busy} testID="google-connect-button"
+              onPress={() => act(async () => { const tok = await getToken(); await googleFlow("connect", tok); })} />
+            {sel.masked && <Btn small variant="danger" icon="x" label="Disconnect Google" testID="google-disconnect-button" onPress={() => act(() => del("/connectors/google"))} />}
           </>}
           {sel.status === "locked" && <>
             <Field label="Owner key" value={ownerKey} onChangeText={setOwnerKey} secure placeholder="TEAMLO-XXXXXXXX" testID="owner-key-input" />

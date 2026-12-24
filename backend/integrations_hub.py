@@ -1,7 +1,7 @@
 """Universal connector marketplace: catalog, real connection tests, and agent tools.
 
 auth types: builtin (works now), api_key (user supplies credentials, stored encrypted in the vault),
-oauth_owner (the app owner's OAuth connection through Emergent connectors), partner (needs partner approval).
+oauth_owner (the app owner's OAuth connection through the owner connection), partner (needs partner approval).
 A connector is 'connected' only after a real API call with its credentials succeeded.
 """
 import base64
@@ -18,7 +18,7 @@ F = lambda name, label, secret=True: {"name": name, "label": label, "secret": se
 
 CATALOG = [
     # AI & research
-    {"key": "web", "name": "Built-in Web Search", "category": "AI and Research", "icon": "search", "auth": "builtin", "desc": "Live web search with cited sources through the Emergent Universal Key."},
+    {"key": "web", "name": "Built-in Web Search", "category": "AI and Research", "icon": "search", "auth": "builtin", "desc": "Live web search with cited sources through the TEAMLO AI cloud key."},
     {"key": "browser", "name": "Browser Automation", "category": "AI and Research", "icon": "globe", "auth": "builtin", "desc": "Playwright headless browser: open, read, click, fill and screenshot pages."},
     {"key": "docs", "name": "Document Generator", "category": "AI and Research", "icon": "file-text", "auth": "builtin", "desc": "PDF, DOCX, XLSX, PPTX, CSV, TXT, MD, PNG, JPG and ZIP generation."},
     {"key": "tavily", "name": "Tavily Search", "category": "AI and Research", "icon": "search", "auth": "api_key", "fields": [F("api_key", "Tavily API key")], "docs": "https://app.tavily.com", "desc": "Research-grade web search API."},
@@ -29,6 +29,7 @@ CATALOG = [
     {"key": "gemini", "name": "Google Gemini (own key)", "category": "AI and Research", "icon": "cpu", "auth": "api_key", "fields": [F("api_key", "Gemini API key")], "docs": "https://aistudio.google.com/apikey", "desc": "Use your own Gemini account."},
     {"key": "sarvam", "name": "Sarvam AI", "category": "AI and Research", "icon": "globe", "auth": "api_key", "fields": [F("api_key", "Sarvam API subscription key")], "docs": "https://dashboard.sarvam.ai", "desc": "Indian-language translation."},
     # communication
+    {"key": "google", "name": "My Google account", "category": "Office and Productivity", "icon": "user-check", "auth": "oauth_user", "desc": "Connect your own Google account: Gmail, Sheets, Docs, Drive and Calendar. Only you can use it."},
     {"key": "gmail", "name": "Gmail", "category": "Communication", "icon": "mail", "auth": "oauth_owner", "desc": "Read, draft and send (with approval) through the owner's Google account."},
     {"key": "whatsapp", "name": "WhatsApp Cloud API", "category": "Communication", "icon": "message-circle", "auth": "api_key", "fields": [F("token", "Permanent access token"), F("phone_number_id", "Phone number ID", False)], "docs": "https://developers.facebook.com/docs/whatsapp/cloud-api", "desc": "Send business messages. Requires a Meta Business account and approved templates for first contact."},
     {"key": "telegram", "name": "Telegram Bot", "category": "Communication", "icon": "send", "auth": "api_key", "fields": [F("bot_token", "Bot token from @BotFather")], "docs": "https://core.telegram.org/bots", "desc": "Send messages from your bot."},
@@ -168,7 +169,7 @@ async def status_list(ws, owner_available: set) -> list:
             elif env_ok:
                 item.update(status="configured", account=None, note="Connection exists; it is verified the first time an agent uses it.")
             else:
-                item.update(status="not_connected", account=None, note="Needs the app owner to connect this Google/Notion account through Emergent connectors.")
+                item.update(status="not_connected", account=None, note="Needs the app owner to connect this Google/Notion account through the owner connection.")
         else:
             cr = creds.get(c["key"])
             if cr:
@@ -204,6 +205,8 @@ TOOLS2 = {
     "make.scenarios": {"integration": "make", "kind": "read", "sensitive": False, "desc": "List Make scenarios. args: {team_id}"},
     "supabase.select": {"integration": "supabase", "kind": "read", "sensitive": False, "desc": "Read rows. args: {table, limit?}"},
 }
+from gtools_spec import GTOOLS  # noqa: E402
+TOOLS2.update({k: {"integration": "google", "kind": v[0], "sensitive": v[1], "desc": v[2]} for k, v in GTOOLS.items()})
 
 
 async def web_read(url: str) -> dict:

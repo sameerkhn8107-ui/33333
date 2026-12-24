@@ -53,6 +53,16 @@ export function getToken(): Promise<string> {
   return tokenP;
 }
 
+export async function setToken(token: string) {
+  await storage.secureSet(TOKEN_KEY, token);
+  tokenP = Promise.resolve(token);
+}
+
+export async function signOut() {
+  try { await api("/auth/logout", { method: "POST" }); } catch {}
+  await resetToken();
+}
+
 async function resetToken() {
   tokenP = null;
   await storage.secureRemove(TOKEN_KEY);

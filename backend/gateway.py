@@ -64,8 +64,8 @@ async def _record(ws_id, mid, agent_id, pt, ct, est, ok, err, t0):
     await db.workspaces.update_one({"id": ws_id}, {"$inc": {"usage.llm_calls": 1}})
 
 
-async def _emergent_stream(mid, system, history, prompt, web):
-    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
+async def _emergent_stream(mid, system, history, prompt, web, images=None):
+    from emergentintegrations.llm.chat import ImageContent, LlmChat, StreamDone, TextDelta, UserMessage
     _, prov, model = mid.split(":", 2)
     chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=uid(), system_message=system,
                    initial_messages=[{"role": "system", "content": system}, *history]).with_model(prov, model)
@@ -73,7 +73,8 @@ async def _emergent_stream(mid, system, history, prompt, web):
         chat = chat.with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 4}])
     elif web and prov == "gemini":
         chat = chat.with_tools([{"googleSearch": {}}])
-    async for ev in chat.stream_message(UserMessage(text=prompt)):
+    msg = UserMessage(text=prompt, file_contents=[ImageContent(image_base64=b) for b in images]) if images else UserMessage(text=prompt)
+    async for ev in chat.stream_message(msg):
         if isinstance(ev, TextDelta):
             yield ev.content
         elif isinstance(ev, StreamDone):
@@ -123,7 +124,7 @@ async def chain_for(ws) -> list:
     return out
 
 
-async def stream(ws, system, prompt, history=None, web=False, agent_id=None, model=None):
+async def stream(ws, system, prompt, history=None, web=False, agent_id=None, model=None, images=None):
     """Async generator of text deltas with fallback. Yields ('delta', str) then ('meta', {...})."""
     history = history or []
     chain = [model] if model else await chain_for(ws)
@@ -134,9 +135,11 @@ async def stream(ws, system, prompt, history=None, web=False, agent_id=None, mod
             try:
                 if mid.startswith("emergent:"):
                     async with LLM_LOCK:
-                        async for d in _emergent_stream(mid, system, history, prompt, web):
+                        async for d in _emergent_stream(mid, system, history, prompt, web, images):
                             out.append(d)
                             yield ("delta", d)
+                elif images:
+                    raise RuntimeError("This model is text-only; images need a vision model")
                 else:
                     async for d in _own_stream(ws["id"], mid, system, history, prompt, usage):
                         out.append(d)
@@ -152,7 +155,7 @@ async def stream(ws, system, prompt, history=None, web=False, agent_id=None, mod
                 msg = str(e)
                 await _record(ws["id"], mid, agent_id, 0, 0, True, False, msg, t0)
                 if "budget" in msg.lower() or "402" in msg:
-                    raise BudgetError("AI balance exhausted. Top up your Universal Key balance in Emergent (Profile → Universal Key).")
+                    raise BudgetError("AI balance exhausted. The app owner needs to top up the AI balance.")
                 if out:  # partial stream already delivered; do not duplicate with another model
                     raise
                 if ("429" in msg or "rate" in msg.lower()) and attempt == 0:

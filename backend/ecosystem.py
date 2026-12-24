@@ -92,7 +92,8 @@ def avg(a):
 
 
 def card(a):
-    return {**{k: a.get(k) for k in LIST_FIELDS if k != "_id"}, "avg_rating": avg(a)}
+    from os_modules import showcase
+    return {**{k: a.get(k) for k in LIST_FIELDS if k != "_id"}, "avg_rating": avg(a), "showcase": showcase(a["id"])}
 
 
 SYN = {"money": "finance", "doctor": "health", "gym": "fitness", "diet": "nutrition", "code": "coding", "program": "coding", "job": "career",
@@ -270,7 +271,8 @@ async def agent_profile(aid: str, w=Depends(W)):
           "rating": (await db.hub_ratings.find_one({"workspace_id": w["id"], "agent_id": aid}, {"_id": 0, "stars": 1}) or {}).get("stars")}
     avail = await engine.available_integrations(w)
     similar = [r for r in await search_agents(f"{a['role']} {a['focus']}", 7) if r["id"] != aid][:5]
-    return {**a, "avg_rating": avg(a), "stats": {"likes": a["likes"], "ratings": a["ratings_count"], "avg_rating": avg(a), "distribution": a.get("dist", {}),
+    from os_modules import showcase
+    return {**a, "avg_rating": avg(a), "showcase": showcase(aid), "stats": {"likes": a["likes"], "ratings": a["ratings_count"], "avg_rating": avg(a), "distribution": a.get("dist", {}),
                                                   "users": users, "uses": a["uses"], "tasks_completed": a.get("tasks_completed", 0),
                                                   "feedback": fb[0]["n"] if fb else 0, "satisfaction": round(100 * fb[0]["yes"] / fb[0]["n"]) if fb else None},
             "me": me, "settings_mine": await agent_settings(w, aid), "similar": similar,
@@ -414,7 +416,13 @@ async def agent_message(cid: str, body: HubMsgIn, w=Depends(W)):
     a = await hub_agent(conv["agent_id"])
     st = await agent_settings(w, a["id"])
     hist = [{"role": m["role"], "content": m["content"]} for m in await db.messages.find({"conversation_id": cid}, {"_id": 0}).sort("created_at", -1).to_list(30)][::-1]
-    attach = await file_text(w["id"], body.file_ids) if body.file_ids else ""
+    imgs = []
+    for f in await db.files.find({"workspace_id": w["id"], "id": {"$in": body.file_ids}, "is_deleted": False, "content_type": {"$regex": "^image/"}}, {"_id": 0}).to_list(4):
+        import base64 as _b64
+        data, _ = await run_in_threadpool(get_object, f["storage_path"])
+        imgs.append(_b64.b64encode(data).decode())
+    img_ids = [f["id"] for f in await db.files.find({"workspace_id": w["id"], "id": {"$in": body.file_ids}, "content_type": {"$regex": "^image/"}}, {"_id": 0, "id": 1}).to_list(4)]
+    attach = await file_text(w["id"], [i for i in body.file_ids if i not in img_ids]) if body.file_ids else ""
     user_text = body.text + (f"\n\n[Attached files]\n{attach}" if attach else "")
     names = [f["original_filename"] for f in await db.files.find({"workspace_id": w["id"], "id": {"$in": body.file_ids}}, {"_id": 0, "original_filename": 1}).to_list(5)]
     await db.messages.insert_one({"id": uid(), "workspace_id": w["id"], "conversation_id": cid, "role": "user", "content": user_text, "display": body.text,
@@ -432,7 +440,7 @@ async def agent_message(cid: str, body: HubMsgIn, w=Depends(W)):
     async def events():
         reply, meta = [], {}
         try:
-            async for kind, val in gateway.stream(w, system, user_text, hist, web=bool(web), agent_id=a["id"], model=st.get("model")):
+            async for kind, val in gateway.stream(w, system, user_text, hist, web=bool(web) and not imgs, agent_id=a["id"], model="emergent:gemini:gemini-3.5-flash" if imgs else st.get("model"), images=imgs):
                 if kind == "delta":
                     reply.append(val)
                     yield f"data: {json.dumps({'delta': val})}\n\n"
@@ -475,6 +483,8 @@ async def start_orchestration(w, command, fmt, pinned=None):
            "executor": "Chief Orchestrator", "status": "planning", "control": None, "step": 0, "max_steps": 0, "plan": [],
            "progress": {"done": 0, "total": 1}, "tool_usage": {}, "output": None, "error": None, "document_id": None,
            "created_at": now(), "updated_at": now(), "started_at": None, "completed_at": None}
+    import os_modules
+    run["task_id"] = await os_modules.register_task(w["id"], run["title"], "Multi-agent" if not pinned else "Agent workspace", "Chief Orchestrator" if not pinned else pinned, run["id"], "in_progress", command)
     await db.runs.insert_one(run.copy())
     await db.workspaces.update_one({"id": w["id"]}, {"$inc": {"usage.runs": 1}})
     await activity(w["id"], "run", f"Orchestration started: {run['title']}", run["id"])
@@ -595,6 +605,9 @@ async def tool_hook(ws, agent, run, name, args):
         d = await create_document(ws, str(args.get("title", "Document"))[:120], str(args.get("content_markdown", "")), fmt, [agent["id"]], run_id=run["id"])
         await db.runs.update_one({"id": run["id"]}, {"$set": {"document_id": d["id"]}})
         return {"document_id": d["id"], "title": d["title"], "format": fmt, "status": "created and validated"}
+    if name.startswith("google."):
+        import os_modules
+        return await os_modules.run_gtool(ws["id"], name, args)
     return await ih.run_tool(ws["id"], name, args)
 
 

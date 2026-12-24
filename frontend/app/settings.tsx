@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, Switch, Text, View } from "react-native";
 
-import { post, put, useM, useQ } from "@/src/api";
+import { post, put, useM, useQ, signOut } from "@/src/api";
 import { loadThemePref, saveThemePref, ThemePref } from "@/src/prefs";
 import { makeStyles, useTheme } from "@/src/theme";
 import { useToast } from "@/src/toast";
@@ -44,6 +44,7 @@ export default function Settings() {
           <Btn small variant="light" icon="cpu" label="AI models, fallback & usage" onPress={() => router.push("/models")} testID="settings-models" />
           <Btn small variant="light" icon="bar-chart-2" label="Admin dashboard" onPress={() => router.push("/admin")} testID="settings-admin" />
           <Btn small variant="light" icon="lock" label="Privacy, data export & terms" onPress={() => router.push("/privacy")} testID="settings-privacy" />
+          <Btn small variant="light" icon="log-out" label="Sign out" testID="settings-signout" onPress={async () => { await signOut(); router.replace("/login"); }} />
         </Card>
         <Card style={{ gap: 10 }}>
           <Text style={t.h3}>Theme</Text>
@@ -84,7 +85,7 @@ export default function Settings() {
 
         <Text style={t.label}>Usage</Text>
         <Card style={s.between} testID="settings-usage">
-          <View style={{ flex: 1 }}><Text style={t.h3}>{ws.data?.usage?.runs ?? 0} runs · {ws.data?.usage?.llm_calls ?? 0} AI calls</Text><Text style={t.small}>AI usage is billed to the owner’s Emergent balance.</Text></View>
+          <View style={{ flex: 1 }}><Text style={t.h3}>{ws.data?.usage?.runs ?? 0} runs · {ws.data?.usage?.llm_calls ?? 0} AI calls</Text><Text style={t.small}>AI usage is billed to the owner’s TEAMLO AI cloud balance.</Text></View>
         </Card>
 
         <Text style={t.label}>Data management</Text>
