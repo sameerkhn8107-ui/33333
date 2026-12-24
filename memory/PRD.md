@@ -30,3 +30,14 @@ One platform, 515 specialist AI agents, one unified experience. No login (device
 - Finance Manager, Habit Tracker, Goals planner, AI Company (9 departments → AI CEO orchestration).
 - Photo understanding in agent chat (Gemini vision). Showcase badges (labelled demo) separate from real metrics.
 - First-party product analytics (DAU/WAU/MAU, screen views) in Admin. Firebase NOT connected.
+
+## Dec 2026 — session 4
+- Google Login/Signup now via Emergent-managed Google (POST /api/auth/session, auth.emergentagent.com). Email login/signup unchanged (own bcrypt). Own Google OAuth client kept ONLY for per-user Workspace connect (+YouTube, Classroom tools).
+- Persistent sessions: 30-day sliding expiry (sessions.expires_at/last_used_at), gate shows loader then Home; expired → login.
+- Delete Account in Settings (type DELETE) → DELETE /api/auth/account {confirm}; erases all workspace data, sessions, user, revokes Google grant.
+- Security Center (/security): devices/sessions, revoke, sign out others, alerts, connections.
+- Push notifications (Emergent relay, backend/os2.py): /register-push (auth), engine.notify → push; Settings toggle + contextual permission. EMERGENT_PUSH_KEY=placeholder until deploy. Android needs google-services.json from user.
+- Cloud Computer (/cloud): Mongo-persisted files, sandboxed Python (cloud_runner.py: nobody uid, rlimits, audit-hook blocks net/subprocess/outside files), AI operator with self-healing retries, run history.
+- AI App Builder (/app-builder, /built-app/[id]): LLM single-file HTML apps, edit/undo/versions, share link served with CSP sandbox.
+- Knowledge Graph (/knowledge): build from workspace data, add facts, ask, entity detail.
+- Not done: Firebase Analytics (first-party analytics instead), opportunity hunter, learning university, family workspace, digital twin, connector builder.

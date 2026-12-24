@@ -63,6 +63,9 @@ export async function signOut() {
   await resetToken();
 }
 
+/** Forget the stored session token (after account deletion or an expired session). */
+export const clearSession = () => resetToken();
+
 async function resetToken() {
   tokenP = null;
   await storage.secureRemove(TOKEN_KEY);

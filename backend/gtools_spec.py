@@ -13,4 +13,7 @@ GTOOLS = {
     "google.drive_create_folder": ("write", False, "Create a Drive folder. args: {name}"),
     "google.calendar_list": ("read", False, "List upcoming events. args: {days?: 7}"),
     "google.calendar_create": ("write", True, "Create an event (approval). args: {summary, start: ISO, end: ISO, description?}"),
+    "google.youtube_search": ("read", False, "Search YouTube videos. args: {query, max?}"),
+    "google.classroom_courses": ("read", False, "List your active Google Classroom courses. args: {}"),
+    "google.classroom_coursework": ("read", False, "List coursework for a course. args: {course_id}"),
 }

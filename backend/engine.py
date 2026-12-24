@@ -73,6 +73,8 @@ async def activity(ws_id, kind, message, ref=None):
 async def notify(ws_id, kind, title, body, ref=None):
     await db.notifications.insert_one({"id": uid(), "workspace_id": ws_id, "kind": kind, "title": title, "body": body,
                                        "ref": ref, "read": False, "created_at": now()})
+    import os2
+    asyncio.create_task(os2.push_for_workspace(ws_id, title, body or "", "/notifications"))
 
 
 async def emit(run_id, type_, message, agent=None, data=None):

@@ -7,6 +7,10 @@ import { F, makeStyles, useTheme } from "@/src/theme";
 import { Card, IconName, TopBar, useBottomSpace } from "@/src/ui";
 
 const ITEMS: { icon: IconName; label: string; desc: string; to: string; id: string }[] = [
+  { icon: "monitor", label: "Cloud Computer", desc: "Persistent files, run code, AI operator", to: "/cloud", id: "cloud" },
+  { icon: "layout", label: "AI App Builder", desc: "Describe an app, get a working one", to: "/app-builder", id: "app-builder" },
+  { icon: "share-2", label: "Knowledge Graph", desc: "People, projects & how they connect", to: "/knowledge", id: "knowledge" },
+  { icon: "shield", label: "Security Center", desc: "Devices, sessions, alerts", to: "/security", id: "security" },
   { icon: "users", label: "Multi-Agent Workspace", desc: "One command, many specialists", to: "/command", id: "command" },
   { icon: "compass", label: "Discover Agents", desc: "515 specialist agents", to: "/discover", id: "discover" },
   { icon: "file-text", label: "Documents", desc: "Generate PDF, DOCX, XLSX, PPTX", to: "/documents", id: "documents" },

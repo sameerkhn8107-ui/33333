@@ -27,6 +27,7 @@ load_dotenv(ROOT_DIR / '.env')
 import connectors  # noqa: E402
 import ecosystem  # noqa: E402
 import os_modules  # noqa: E402
+import os2  # noqa: E402
 import engine  # noqa: E402
 from catalog import CATEGORIES, CONNECTORS, MARKETPLACE, MARKETPLACE_BY_ID, PERMISSIONS, STEP2_CONNECTORS, TOOLS  # noqa: E402
 from engine import ACTIVE, activity, now, uid  # noqa: E402
@@ -77,8 +78,15 @@ async def ws_dep(authorization: str = Header(None)) -> dict:
         raise HTTPException(401, "Missing workspace token")
     w = await db.workspaces.find_one({"token_hash": _hash(authorization[7:])}, {"_id": 0, "token_hash": 0})
     if not w:
-        sess = await db.sessions.find_one({"token_hash": _hash(authorization[7:])}, {"_id": 0, "workspace_id": 1})
+        sess = await db.sessions.find_one({"token_hash": _hash(authorization[7:])}, {"_id": 0, "id": 1, "workspace_id": 1, "expires_at": 1, "last_used_at": 1})
         if sess:
+            exp = sess.get("expires_at")
+            if exp and datetime.fromisoformat(exp) < datetime.now(timezone.utc):
+                await db.sessions.delete_one({"id": sess["id"]})
+                raise HTTPException(401, "Session expired. Please sign in again.")
+            last = sess.get("last_used_at")
+            if not last or datetime.fromisoformat(last) < datetime.now(timezone.utc) - timedelta(hours=12):  # sliding 30-day session
+                await db.sessions.update_one({"id": sess["id"]}, {"$set": {"last_used_at": now(), "expires_at": os2.session_expiry()}})
             w = await db.workspaces.find_one({"id": sess["workspace_id"]}, {"_id": 0, "token_hash": 0})
     if not w:
         raise HTTPException(401, "Unknown workspace token")
@@ -131,6 +139,7 @@ class SettingsIn(BaseModel):
     default_max_steps: int = Field(8, ge=1, le=20)
     approve_drafts: bool = False
     share_memory_between_agents: bool = False
+    push_enabled: bool = True
 
 
 @api.put("/settings")
@@ -783,6 +792,7 @@ async def scheduler_loop():
 
 api.include_router(ecosystem.router)
 api.include_router(os_modules.router)
+api.include_router(os2.router)
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -793,6 +803,13 @@ async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await ecosystem.init(db)
     os_modules.init(db)
+    os2.init(db)
+    await db.sessions.delete_many({"expires_at": {"$lt": now()}})  # expired sessions only
+    await db.sessions.update_many({"expires_at": {"$exists": False}}, {"$set": {"expires_at": os2.session_expiry(), "last_used_at": now()}})
+    for coll, keys in (("cloud_files", [("workspace_id", 1), ("path", 1)]), ("kg_nodes", [("workspace_id", 1), ("id", 1)]), ("kg_edges", [("workspace_id", 1), ("id", 1)])):
+        await db[coll].create_index(keys, unique=True)
+    await db.sessions.create_index("user_id")
+    await db.built_apps.create_index("id", unique=True)
     await db.sessions.create_index("token_hash", unique=True)
     await db.users.create_index("email", unique=True)
     await db.browser_sessions.update_many({"status": {"$in": ["queued", "running", "waiting_approval"]}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})

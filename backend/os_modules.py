@@ -27,7 +27,9 @@ router = APIRouter()
 db = None
 GOOGLE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/spreadsheets",
                  "https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/drive.file",
-                 "https://www.googleapis.com/auth/drive.metadata.readonly", "https://www.googleapis.com/auth/calendar.events"]
+                 "https://www.googleapis.com/auth/drive.metadata.readonly", "https://www.googleapis.com/auth/calendar.events",
+                 "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/classroom.courses.readonly",
+                 "https://www.googleapis.com/auth/classroom.coursework.me.readonly"]
 
 
 async def W(request: Request):
@@ -62,7 +64,16 @@ def _unsign(s: str) -> dict:
     return p
 
 
-async def _issue(user, current_ws=None) -> dict:
+def _device(request) -> str:
+    ua = (request.headers.get("user-agent") or "") if request else ""
+    for k, v in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android phone"), ("okhttp", "Android app"), ("Darwin", "iPhone app"),
+                 ("Windows", "Windows browser"), ("Macintosh", "Mac browser"), ("Linux", "Linux browser")):
+        if k in ua:
+            return v
+    return "TEAMLO AI app"
+
+
+async def _issue(user, current_ws=None, request=None) -> dict:
     """Return a fresh workspace token for the user's workspace (attaching the device workspace on first sign-up)."""
     import server
     token = secrets.token_urlsafe(32)
@@ -77,8 +88,10 @@ async def _issue(user, current_ws=None) -> dict:
                                             "usage": {"llm_calls": 0, "runs": 0}, "created_at": now()})
         await db.users.update_one({"id": user["id"]}, {"$set": {"workspace_id": wid}})
         await db.workspaces.update_one({"id": wid}, {"$set": {"user_id": user["id"]}})
-    await db.sessions.insert_one({"id": uid(), "user_id": user["id"], "workspace_id": wid, "token_hash": server._hash(token), "created_at": now()})
-    return {"token": token, "user": {"id": user["id"], "email": user["email"], "name": user.get("name")}}
+    import os2
+    await db.sessions.insert_one({"id": uid(), "user_id": user["id"], "workspace_id": wid, "token_hash": server._hash(token), "device": _device(request),
+                                  "created_at": now(), "last_used_at": now(), "expires_at": os2.session_expiry()})
+    return {"token": token, "user": {"id": user["id"], "email": user["email"], "name": user.get("name"), "picture": user.get("picture")}}
 
 
 async def optional_ws(request: Request):
@@ -102,7 +115,7 @@ async def register(body: RegisterIn, request: Request):
     u = {"id": uid(), "email": email, "name": body.name or email.split("@")[0], "password_hash": bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode(),
          "google_sub": None, "email_verified": False, "created_at": now()}
     await db.users.insert_one(u.copy())
-    return await _issue(u, await optional_ws(request))
+    return await _issue(u, await optional_ws(request), request)
 
 
 class LoginIn(BaseModel):
@@ -114,7 +127,7 @@ _fails: dict = {}
 
 
 @router.post("/auth/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
     email = body.email.lower().strip()
     f = [t for t in _fails.get(email, []) if time.time() - t < 900]
     if len(f) >= 8:
@@ -125,7 +138,7 @@ async def login(body: LoginIn):
         await db.security_events.insert_one({"id": uid(), "type": "failed_login", "email": email, "created_at": now()})
         raise HTTPException(401, "Wrong email or password")
     _fails.pop(email, None)
-    return await _issue(u)
+    return await _issue(u, None, request)
 
 
 @router.get("/auth/me")
@@ -207,17 +220,40 @@ async def google_callback(request: Request, state: str, code: str = "", error: s
         await db.users.insert_one(u.copy())
     elif not u.get("google_sub"):
         await db.users.update_one({"id": u["id"]}, {"$set": {"google_sub": info["sub"], "email_verified": True}})
-    res = await _issue(u)
+    res = await _issue(u, None, request)
     return RedirectResponse(f"{st['r']}{sep}token={res['token']}")
 
 
+class DeleteAccountIn(BaseModel):
+    confirm: str
+
+
 @router.delete("/auth/account")
-async def delete_account(w=Depends(W)):
+async def delete_account(body: DeleteAccountIn, w=Depends(W)):
+    """Explicit, user-confirmed permanent deletion of the signed-in account and all of its personal data."""
     import ecosystem
+    if body.confirm != "DELETE":
+        raise HTTPException(400, "Type DELETE to confirm")
+    user_id = w.get("user_id")
+    acct = await db.users.find_one({"id": user_id}, {"email": 1}) if user_id else None
+    try:  # revoke this user's Google grant before erasing the encrypted tokens
+        f = await vault.get(w["id"], "google")
+        if f and f.get("refresh_token"):
+            async with httpx.AsyncClient(timeout=10) as c:
+                await c.post("https://oauth2.googleapis.com/revoke", params={"token": f["refresh_token"]})
+    except Exception:  # noqa: BLE001
+        pass
     await ecosystem.delete_all(ecosystem.DeleteAllIn(confirm="DELETE"), w)
-    for c in ["users", "sessions", "finance", "budgets", "savings_goals", "loans", "habits", "habit_checkins", "goals", "companies", "app_events"]:
+    for c in ["users", "sessions", "finance", "budgets", "savings_goals", "loans", "habits", "habit_checkins", "goals", "companies", "app_events",
+              "cloud_files", "cloud_runs", "built_apps", "kg_nodes", "kg_edges", "push_log", "security_events"]:
         await db[c].delete_many({"workspace_id": w["id"]})
-    return {"ok": True}
+    if user_id:
+        if acct:
+            await db.security_events.delete_many({"email": acct["email"]})
+        await db.sessions.delete_many({"user_id": user_id})
+        await db.users.delete_one({"id": user_id})
+    return {"ok": True, "deleted": True}
+
 
 
 # ------------------------------------------------------------------ Google Workspace (per user)
@@ -329,6 +365,16 @@ async def run_gtool(ws_id, name, a):
         d = await g(ws_id, "POST", f"{G}/calendar/v3/calendars/primary/events", json={"summary": a["summary"], "description": a.get("description", ""),
                                                                                       "start": {"dateTime": a["start"]}, "end": {"dateTime": a["end"]}})
         return {"id": d["id"], "url": d.get("htmlLink")}
+    if name == "google.youtube_search":
+        d = await g(ws_id, "GET", f"{G}/youtube/v3/search", params={"part": "snippet", "q": a.get("query", ""), "type": "video", "maxResults": min(int(a.get("max", 8)), 20)})
+        return [{"title": i["snippet"]["title"], "channel": i["snippet"]["channelTitle"], "published": i["snippet"]["publishedAt"],
+                 "url": f"https://www.youtube.com/watch?v={i['id']['videoId']}"} for i in d.get("items", []) if i.get("id", {}).get("videoId")]
+    if name == "google.classroom_courses":
+        d = await g(ws_id, "GET", "https://classroom.googleapis.com/v1/courses", params={"courseStates": "ACTIVE", "pageSize": 30})
+        return [{"id": c["id"], "name": c.get("name"), "section": c.get("section"), "url": c.get("alternateLink")} for c in d.get("courses", [])]
+    if name == "google.classroom_coursework":
+        d = await g(ws_id, "GET", f"https://classroom.googleapis.com/v1/courses/{a['course_id']}/courseWork", params={"pageSize": 30})
+        return [{"title": c.get("title"), "due": c.get("dueDate"), "state": c.get("state"), "url": c.get("alternateLink")} for c in d.get("courseWork", [])]
     raise RuntimeError("Unknown Google tool")
 
 

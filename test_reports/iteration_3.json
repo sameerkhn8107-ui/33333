@@ -1,0 +1,52 @@
+{
+  "summary": "Iteration 3 tested auth and sessions, Google sign-in failure paths, delete account, Security Center, push, Cloud Computer, App Builder, Knowledge Graph and per-user isolation (backend and UI at 390x844). Backend: all 30 planned tests pass, including the LLM endpoints (operator, build/edit/undo app, kg facts/ask/build). CRITICAL SECURITY BUG: the Cloud Computer sandbox can be escaped in 2 ways. (1) User code can patch the runner's module dict: vars(sys.modules['__main__'])['_inside'] = lambda p, r: True. After that, open('/app/backend/.env') reads the whole secrets file (384 bytes). (2) _posixsubprocess.fork_exec starts any binary (PID returned). It raises no audit event, and the child process has no hook. /app/backend/.env is world-readable (644), so the unprivileged uid 65534 can read it. Also, POST /api/workspace/bootstrap gives a token with NO account, and that token can call /cloud/run and the LLM endpoints. So the escape is reachable without signing up. Frontend: everything requested passes. Login goes to /home and stays on /home after a reload. The More tab has the 4 new tiles. Run code shows 'TEST_ui_hello 42'. A new file saves and appears in the list. App Builder and Knowledge show their empty states. Security Center shows 'This device'. Settings shows the Account card and the Push card with the web 'unavailable' text. The Delete confirm button stays disabled until DELETE is typed. Deleting a throwaway account lands on /login, and logging in with it again shows 'Wrong email or password'. Sign out lands on /login and stays there after a reload or a deep link to /home. Push config: app.json has no android.googleServicesFile, and google-services.json is missing. Deprecated packages detected: none (no expo-av, expo-barcode-scanner or expo-background-fetch). No console errors except the expected 401s after sign-out.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/cloud/run (also run-file and operator)", "issue": "Sandbox escape A: cloud_runner._hook looks up the globals _inside and os.path.realpath at call time. User code can replace them through vars(sys.modules['__main__'])[...]. A dict write raises no object.__setattr__ audit event. After the patch, open('/app/backend/.env') succeeds and leaks every secret (MONGO_URL, the LLM key, the signing secret and others). Reproduce with test_teamlo_os2.py::TestCloud::test_sandbox_blocks[dict_patch_inside].", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/cloud/run", "issue": "Sandbox escape B: _posixsubprocess.fork_exec(...) starts external binaries (Python 3.11 raises no audit event for it). The child has no audit hook, so it can read the world-readable /app/backend/.env and use the network. Reproduce with test_sandbox_blocks[posixsubprocess].", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/workspace/bootstrap → /api/cloud/*, /api/built-apps, /api/kg/*", "issue": "An anonymous device token (no account, signed_in:false) can run sandbox code and the LLM endpoints. Verified: cloud/run returned 'anon ran 2'. So the escapes above, and spending of the LLM budget, need no sign-up.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "DELETE /api/auth/account", "issue": "security_events of type failed_login are stored with only an email (no workspace_id), so they stay after the account is deleted. 2 such rows remained for the deleted test_ui_del_44bb3e@example.com. If someone registers again with that email, they will see these events in their Security Center."},
+      {"endpoint": "api.ts 401 retry + /workspace/bootstrap", "issue": "Every 401 (sign-out, expired session) creates a new anonymous workspace. The DB already has 30 orphan workspaces without a user_id (34 in total)."},
+      {"endpoint": "sessions collection", "issue": "There is no TTL or cleanup for expired sessions. They are only removed when someone uses them, and expires_at is an ISO string, so a Mongo TTL index cannot be used."},
+      {"endpoint": "GET /api/cloud/runs", "issue": "There is no way to delete run history (it stays in cloud_runs until the account is deleted)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Security Center per-session 'Sign out' button", "issue": "This button has no testID (only the card has sec-session-{id}).", "testID": "missing", "priority": "LOW"},
+      {"component": "Cloud Files tab", "issue": "An 18 B file shows the total as '0 KB'. Show bytes for small totals.", "testID": "cloud-files", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Settings > Delete account sheet", "issues": ["The enabled danger button (light pink with red text) looks almost the same as the disabled state, so the user gets little feedback after typing DELETE."]},
+      {"screen": "Security Center", "issues": ["security.tsx does not handle an error state (d.isError). If the request fails, the screen stays blank."]}
+    ],
+    "react_native_issues": [
+      {"component": "push config", "issue": "app.json does not set android.googleServicesFile ('./google-services.json'), and /app/frontend/google-services.json is missing. The 'expo-notifications' plugin is present. Reference: /app/frontend/app.json"}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_teamlo_os2.py", "/app/test_reports/pytest/pytest_iter3.xml"],
+  "action_items": [
+    "CRITICAL: Harden cloud_runner.py. Bind _inside and os.path.realpath (and any other global used by _hook) as default arguments or closures, so that patching the module dict has no effect. Block importing _posixsubprocess, _ctypes and posix.fork* inside the hook (the 'import' event), or better, use OS-level isolation (bubblewrap or nsjail, unshare -n for no network, a read-only bind of only the work dir).",
+    "CRITICAL: Make the secret files unreadable to the sandbox user: chmod 600 /app/backend/.env (owner root). Do the same for other sensitive files such as /app/memory/*. After fixing, run test_teamlo_os2.py::TestCloud::test_sandbox_blocks (2 tests currently fail on purpose).",
+    "HIGH: Require a signed-in account (w.user_id) for /cloud/*, /built-apps (except the /view share link), /kg/* and other LLM-cost endpoints, or rate-limit anonymous workspaces.",
+    "Delete security_events by email on account deletion. Avoid creating anonymous workspaces on 401 when the user is signed out, or garbage-collect them.",
+    "Add android.googleServicesFile to app.json and add google-services.json (push config).",
+    "Add a testID to the Security Center per-session Sign out button. Handle the error state in security.tsx."
+  ],
+  "critical_code_review_comments": [
+    "cloud_runner._hook relies on mutable module globals (_inside, os), which defeats the immutable default-argument design.",
+    "Audit hooks are not a security boundary in CPython (the docs say so). Use OS-level sandboxing for untrusted code.",
+    "os_modules.py (812 lines) and server.py (828 lines) are over 700 lines. Split them.",
+    "/auth/me returns 200 {signed_in:false} for a valid anonymous token. The auth gate depends on this, so it works, but other endpoints do not separate anonymous from signed-in callers."
+  ],
+  "updated_files": ["/app/backend/tests/test_teamlo_os2.py (new)"],
+  "success_rate": {"backend": "94% (30/32; the 2 failures are the newly added sandbox-escape regressions)", "frontend": "100% of the requested flows"},
+  "seed_data_creation": "Only throwaway TEST_ accounts, deleted by the tests through DELETE /api/auth/account (0 left). On demo@teamlo.ai, the UI test created TEST_ui_note.txt (deleted afterwards) and one cloud_runs history entry 'TEST_ui_hello', which cannot be deleted because there is no endpoint. The demo login sessions from the tests were logged out.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest -n 0 tests/test_teamlo_os2.py -v (about 90 s, includes the LLM tests). The dict_patch_inside and posixsubprocess params must pass once the sandbox is fixed. To test the UI, sign in at /login with demo@teamlo.ai. Fill inputs through the data-testid wrapper's inner input. Tab testIDs: cloud-tab-code, cloud-tab-files, auth-mode-register.",
+  "rca_of_issue": "Sandbox: the audit hook calls the global _inside(...), and os.path.realpath is resolved through the os module dict. Both can be changed with vars(module)[name] = ..., which raises no audit event. _posixsubprocess.fork_exec has no audit event in 3.11, so it gets around the subprocess.Popen block. The process runs as uid 65534, but /app/backend/.env has mode 644, so the leak works."
+}
