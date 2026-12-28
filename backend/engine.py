@@ -466,7 +466,7 @@ async def execute_run(run_id):
         log.exception("run %s failed", run_id)
         msg = str(e)
         if "budget" in msg.lower() or "402" in msg:
-            msg = "AI balance exhausted. Top up your Universal Key balance in Emergent. " + msg[:200]
+            msg = "AI balance exhausted. " + msg[:200]
         await emit(run_id, "error", msg)
         await set_status(run, "failed", error=msg[:1000], completed_at=now())
         await notify(ws["id"], "failed", "Run failed", f"{run['title']}: {msg[:140]}", run_id)

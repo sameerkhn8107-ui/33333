@@ -41,3 +41,9 @@ One platform, 515 specialist AI agents, one unified experience. No login (device
 - AI App Builder (/app-builder, /built-app/[id]): LLM single-file HTML apps, edit/undo/versions, share link served with CSP sandbox.
 - Knowledge Graph (/knowledge): build from workspace data, add facts, ask, entity detail.
 - Not done: Firebase Analytics (first-party analytics instead), opportunity hunter, learning university, family workspace, digital twin, connector builder.
+
+## Dec 2026 — session 5
+- Login/Signup REMOVED (login.tsx deleted): app opens to /home; private device workspace per installation (token in secure storage). Cloud/AppBuilder/KG/push work without sign-in. Delete account (Settings) erases the device workspace and starts fresh. googleFlow moved to src/google.ts (redirect /apps).
+- Sarvam AI powers ALL AI responses (gateway.py): sarvam-105b (reasoning_effort none, 8192 max tokens) for text, gemma4 for images; up to 5 attempts with backoff on transient errors; permanent 400/401/402/403/404 stop. Key: SARVAM_API_KEY. No live web search with Sarvam.
+- Branding: new TEAMLO AI logo (icon, adaptive, splash, favicon, boot screen), +html title. Emergent strings removed from UI.
+- Speed: react-query staleTime 30s/no refetch on focus, pooled httpx client, no global LLM lock for Sarvam, GZip, workspace_id+created_at indexes.

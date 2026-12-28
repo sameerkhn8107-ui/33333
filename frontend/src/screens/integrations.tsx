@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 
 import { del, getToken, post, useQ } from "@/src/api";
-import { googleFlow } from "../../app/login";
+import { googleFlow } from "@/src/google";
 import { F, makeStyles, useTheme } from "@/src/theme";
 import { useToast } from "@/src/toast";
 import { Btn, Card, Field, Options, Pill, Sheet, timeAgo, TopBar, useBottomSpace, useText } from "@/src/ui";

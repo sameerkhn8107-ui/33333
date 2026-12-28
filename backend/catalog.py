@@ -53,8 +53,8 @@ CONNECTORS = [
     {"key": "notion", "name": "Notion", "category": "Productivity", "icon": "book-open",
      "description": "Read and write shared Notion pages", "env": "NOTION_CONNECTION_ID",
      "actions": ["notion.search", "notion.read_page", "notion.create_page"], "permissions": ["external_actions"]},
-    {"key": "ai_models", "name": "Claude Sonnet 5.5", "category": "AI", "icon": "cpu",
-     "description": "Language model powering every agent", "env": "EMERGENT_LLM_KEY",
+    {"key": "ai_models", "name": "Sarvam AI", "category": "AI", "icon": "cpu",
+     "description": "Language model powering every agent", "env": "SARVAM_API_KEY",
      "actions": ["reasoning", "planning", "writing"], "permissions": []},
 ]
 

@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -523,7 +524,7 @@ async def integration_status(w) -> list:
         item = {k: c[k] for k in ("key", "name", "category", "icon", "description", "actions", "permissions")}
         item["step"] = 1
         if c["key"] == "ai_models":
-            item.update(status="connected" if os.environ.get("EMERGENT_LLM_KEY") else "error", account="Emergent Universal Key")
+            item.update(status="connected" if (os.environ.get("SARVAM_API_KEY") or os.environ.get("EMERGENT_LLM_KEY")) else "error", account="Sarvam AI" if os.environ.get("SARVAM_API_KEY") else "TEAMLO AI cloud models")
         elif not connectors.connection_id(c["key"]):
             item.update(status="not_connected", account=None)
         elif not w.get("is_owner"):
@@ -689,7 +690,6 @@ class MsgIn(BaseModel):
 
 @api.post("/conversations/{cid}/messages")
 async def send_msg(cid: str, body: MsgIn, w=Depends(ws_dep)):
-    from emergentintegrations.llm.chat import LlmChat, StreamDone, TextDelta, UserMessage
     conv = await db.conversations.find_one({"id": cid, "workspace_id": w["id"]}, {"_id": 0})
     if not conv:
         raise HTTPException(404, "Conversation not found")
@@ -711,20 +711,15 @@ Installed agents: {', '.join(agents) or 'none'}.
 TEAMLO AI also has 515 specialist agents in Discover, a Multi-Agent Workspace (Chief Orchestrator), Documents, Browser automation and an Integrations marketplace; point the user there when relevant.
 Be honest: never claim you read emails, calendars or pages in this chat. For tasks, give a short numbered plan and say what
 can be executed, what requires an unavailable integration, and what will require approval. Use concise markdown."""
-    chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=cid, system_message=system,
-                   initial_messages=[{"role": "system", "content": system}, *hist]).with_model(*engine.MODEL)
+    import gateway
 
     async def events():
         reply = []
         try:
-            async with engine.LLM_LOCK:
-                async for ev in chat.stream_message(UserMessage(text=user_text)):
-                    if isinstance(ev, TextDelta):
-                        reply.append(ev.content)
-                        yield f"data: {json.dumps({'delta': ev.content})}\n\n"
-                    elif isinstance(ev, StreamDone):
-                        break
-            await db.workspaces.update_one({"id": w["id"]}, {"$inc": {"usage.llm_calls": 1}})
+            async for kind, val in gateway.stream(w, system, user_text, hist):
+                if kind == "delta":
+                    reply.append(val)
+                    yield f"data: {json.dumps({'delta': val})}\n\n"
         except Exception as e:  # noqa: BLE001
             yield f"data: {json.dumps({'error': str(e)[:300]})}\n\n"
         if reply:
@@ -794,6 +789,7 @@ api.include_router(ecosystem.router)
 api.include_router(os_modules.router)
 api.include_router(os2.router)
 app.include_router(api)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
@@ -812,6 +808,12 @@ async def startup():
     await db.built_apps.create_index("id", unique=True)
     await db.sessions.create_index("token_hash", unique=True)
     await db.users.create_index("email", unique=True)
+    for coll in ("agents", "tasks", "runs", "messages", "conversations", "notifications", "activity", "documents", "memory", "files", "projects",
+                 "workflows", "usage_events", "app_events", "finance", "habits", "habit_checkins", "goals", "built_apps", "cloud_runs", "kg_nodes", "kg_edges"):
+        try:
+            await db[coll].create_index([("workspace_id", 1), ("created_at", -1)])  # speeds every per-user list query
+        except Exception:  # noqa: BLE001 - an equivalent index already exists
+            pass
     await db.browser_sessions.update_many({"status": {"$in": ["queued", "running", "waiting_approval"]}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
     await db.documents.update_many({"status": "generating"}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted"}})
     await db.runs.update_many({"status": {"$in": ACTIVE}}, {"$set": {"status": "failed", "error": "Interrupted: the server restarted during execution", "completed_at": now()}})

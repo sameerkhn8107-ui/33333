@@ -36,9 +36,7 @@ def init(database):
 
 
 async def U(w=Depends(W)):
-    """Signed-in account required (device-only workspaces cannot use compute or AI-heavy features)."""
-    if not w.get("user_id"):
-        raise HTTPException(401, "Sign in to use this feature")
+    """Private workspace of this installation (no sign-in in TEAMLO AI)."""
     return w
 
 
@@ -83,10 +81,8 @@ def _tok_hash(request: Request) -> str:
 
 @router.get("/security/overview")
 async def security_overview(request: Request, w=Depends(W)):
-    if not w.get("user_id"):
-        raise HTTPException(401, "Sign in first")
     cur = _tok_hash(request)
-    sess = await db.sessions.find({"user_id": w["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    sess = await db.sessions.find({"user_id": w.get("user_id") or "-"}, {"_id": 0}).sort("created_at", -1).to_list(50)
     u = await db.users.find_one({"id": w["user_id"]}, {"_id": 0, "email": 1})
     ev = await db.security_events.find({"$or": [{"workspace_id": w["id"]}, {"email": (u or {}).get("email", "-")}]}, {"_id": 0}).sort("created_at", -1).to_list(30)
     creds = await db.credentials.find({"workspace_id": w["id"]}, {"_id": 0, "key": 1, "status": 1, "account": 1, "updated_at": 1}).to_list(50)
@@ -126,10 +122,8 @@ class RegisterPushIn(BaseModel):
 
 @router.post("/register-push", status_code=201)
 async def register_push(body: RegisterPushIn, w=Depends(W)):
-    if not w.get("user_id"):
-        raise HTTPException(401, "Sign in first")
     async with httpx.AsyncClient(base_url=PUSH_BASE_URL, timeout=10) as c:
-        resp = await c.post("/api/v1/push/users/register", json={"user_id": w["user_id"], "platform": body.platform, "device_token": body.device_token}, headers=_push_headers())
+        resp = await c.post("/api/v1/push/users/register", json={"user_id": w["id"], "platform": body.platform, "device_token": body.device_token}, headers=_push_headers())
     if resp.status_code == 401:
         raise HTTPException(500, "Push is not set up yet (publish and deploy the app)")
     if resp.status_code >= 500:
@@ -166,10 +160,10 @@ async def send_push(recipients: List[str], data: dict, idempotency_key: Optional
 async def push_for_workspace(ws_id: str, title: str, message: str, action_url: str = "/notifications"):
     """Non-blocking push for server-side events (approval needed, run finished, budget alert...)."""
     try:
-        ws = await db.workspaces.find_one({"id": ws_id}, {"_id": 0, "user_id": 1, "settings": 1})
-        if not ws or not ws.get("user_id") or (ws.get("settings") or {}).get("push_enabled") is False:
+        ws = await db.workspaces.find_one({"id": ws_id}, {"_id": 0, "push_registered_at": 1, "settings": 1})
+        if not ws or not ws.get("push_registered_at") or (ws.get("settings") or {}).get("push_enabled") is False:
             return
-        await send_push([ws["user_id"]], {"title": title[:60], "message": message[:200], "action_url": action_url})
+        await send_push([ws_id], {"title": title[:60], "message": message[:200], "action_url": action_url})
         await db.push_log.insert_one({"id": uid(), "workspace_id": ws_id, "status": "sent", "title": title[:60], "created_at": now()})
     except Exception as e:  # noqa: BLE001
         log.warning("Push failed (non-blocking): %s", e)
@@ -185,10 +179,8 @@ async def push_status(w=Depends(W)):
 
 @router.post("/push/test")
 async def push_test(w=Depends(W)):
-    if not w.get("user_id"):
-        raise HTTPException(401, "Sign in first")
     try:
-        await send_push([w["user_id"]], {"title": "TEAMLO AI", "message": "Test notification: push is working.", "action_url": "/notifications"})
+        await send_push([w["id"]], {"title": "TEAMLO AI", "message": "Test notification: push is working.", "action_url": "/notifications"})
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, str(e))
     return {"ok": True}

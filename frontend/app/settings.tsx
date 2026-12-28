@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform, ScrollView, Switch, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { api, clearSession, post, put, useM, useQ, signOut } from "@/src/api";
+import { api, clearSession, post, put, useM, useQ } from "@/src/api";
 import { loadThemePref, saveThemePref, ThemePref } from "@/src/prefs";
 import { enablePush, pushPermission, PushState } from "@/src/push";
 import { makeStyles, useTheme } from "@/src/theme";
@@ -16,7 +16,6 @@ function AccountSection() {
   const router = useRouter();
   const toast = useToast();
   const qc = useQueryClient();
-  const me = useQ<any>("/auth/me");
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,22 +26,19 @@ function AccountSection() {
       await clearSession();
       qc.clear();
       setOpen(false);
-      router.replace("/login");
+      router.replace("/home");
     } catch (e: any) { toast.show(e.message, "error"); } finally { setBusy(false); }
   };
-  const u = me.data?.user;
   return (
     <>
       <Text style={t.label}>Account</Text>
       <Card style={{ gap: 10 }} testID="settings-account">
-        <Text style={t.h3}>{u?.name ?? "…"}</Text>
-        <Text style={t.small}>{u?.email}{u?.google_sub ? " · Google" : ""}</Text>
-        <Btn small variant="light" icon="shield" label="Security Center: devices & sessions" onPress={() => router.push("/security")} testID="settings-security" />
-        <Btn small variant="light" icon="log-out" label="Sign out" testID="settings-signout" onPress={async () => { await signOut(); qc.clear(); router.replace("/login"); }} />
+        <Text style={t.small}>TEAMLO AI opens without sign-in. Your workspace is private to this installation and protected by a device key in secure storage.</Text>
+        <Btn small variant="light" icon="shield" label="Security Center" onPress={() => router.push("/security")} testID="settings-security" />
         <Btn small variant="danger" icon="user-x" label="Delete account" testID="settings-delete-account" onPress={() => { setTyped(""); setOpen(true); }} />
       </Card>
       <Sheet visible={open} onClose={() => setOpen(false)} title="Delete your account?">
-        <Text style={t.muted}>This permanently deletes your TEAMLO AI account and all associated personal data: agents, chats, tasks, documents, files, finance records, habits, goals, companies, memories, Cloud Computer files, built apps, knowledge graph and connected-account tokens (your Google access is revoked). This cannot be undone.</Text>
+        <Text style={t.muted}>This permanently deletes your TEAMLO AI workspace and all associated personal data: agents, chats, tasks, documents, files, finance records, habits, goals, companies, memories, Cloud Computer files, built apps, knowledge graph and connected-account tokens (your Google access is revoked). This cannot be undone. TEAMLO AI then starts fresh with an empty workspace.</Text>
         <Field label="Type DELETE to confirm" value={typed} onChangeText={setTyped} testID="settings-delete-input" />
         <Btn variant="danger" label="Permanently delete my account" loading={busy} disabled={typed.trim() !== "DELETE"} onPress={remove} testID="settings-delete-confirm" />
       </Sheet>
@@ -176,7 +172,7 @@ export default function Settings() {
         </Card>
       </ScrollView>
       <Sheet visible={confirm} onClose={() => setConfirm(false)} title="Reset workspace?">
-        <Text style={t.muted}>Deletes all agents, teams, tasks, projects, workflows, memory, chats and history in this workspace. This cannot be undone.</Text>
+        <Text style={t.muted}>Deletes all agents, teams, tasks, projects, workflows, memory, chats and history in this workspace. This cannot be undone. TEAMLO AI then starts fresh with an empty workspace.</Text>
         <Btn variant="danger" label="Delete everything" loading={reset.isPending} testID="settings-reset-confirm"
           onPress={() => reset.mutate(undefined, { onSuccess: () => { setConfirm(false); toast.show("Workspace reset"); router.replace("/home"); }, onError: (e) => toast.show(e.message, "error") })} />
       </Sheet>

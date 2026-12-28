@@ -19,8 +19,8 @@ export default function Security() {
         {d.isLoading && <Loading />}
         {d.error && <ErrorView message={(d.error as any).message} onRetry={d.refetch} />}
         {d.data && <>
-          <Text style={t.label}>Signed-in devices</Text>
-          <Text style={t.small}>Sessions last {d.data.session_days} days and renew while you use the app. Sign out any device you don&apos;t recognise.</Text>
+          {d.data.sessions.length > 0 && <Text style={t.label}>Signed-in devices</Text>}
+          {d.data.sessions.length > 0 && <Text style={t.small}>Sign out any device you don&apos;t recognise.</Text>}
           {d.data.sessions.map((x: any) => (
             <Card key={x.id} style={s.row} testID={`sec-session-${x.id}`}>
               <View style={{ flex: 1 }}><Text style={t.h3}>{x.device}</Text><Text style={t.small}>Signed in {timeAgo(x.created_at)} · active {timeAgo(x.last_used_at)}</Text></View>

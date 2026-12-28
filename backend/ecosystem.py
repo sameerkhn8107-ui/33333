@@ -938,7 +938,7 @@ async def ai_usage(days: int = 30, w=Depends(W)):
                                                                                                          "tokens": {"$sum": {"$add": ["$prompt_tokens", "$completion_tokens"]}}}}, {"$sort": {"_id": 1}}]).to_list(14)
     return {"by_model": by, "daily": daily, "totals": {"calls": sum(b["calls"] for b in by), "errors": sum(b["errors"] for b in by),
                                                        "tokens": sum(b["prompt"] + b["completion"] for b in by), "cost_usd_est": round(sum(b["cost"] for b in by), 4)},
-            "note": "Tokens from the Universal Key are estimated (characters ÷ 4); costs are estimates from public list prices."}
+            "note": "Tokens not reported by the provider are estimated (characters ÷ 4); costs are estimates from public list prices."}
 
 
 # ------------------------------------------------------------------ agent builder helpers

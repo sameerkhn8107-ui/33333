@@ -4,7 +4,7 @@ import { useFonts } from "expo-font";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { Linking, LogBox, Platform, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, LogBox, Platform, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
@@ -76,8 +76,10 @@ export default function RootLayout() {
           <KeyboardProvider>
             <ToastProvider>
               <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-              {loaded && (
+              {loaded ? (
                 <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: "slide_from_right" }} />
+              ) : (
+                <View style={styles.boot} testID="boot-logo"><Image source={require("../assets/images/icon.png")} style={styles.bootLogo} /></View>
               )}
               <OfflineBanner />
             </ToastProvider>
@@ -90,5 +92,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  boot: { flex: 1, alignItems: "center", justifyContent: "center" },
+  bootLogo: { width: 96, height: 96, borderRadius: 22 },
   banner: { position: "absolute", bottom: 0, left: 0, right: 0, alignItems: "center", paddingVertical: 6 },
 });
